@@ -7,8 +7,14 @@ treino — com barras de progresso e um atalho para editar as três de uma vez
 (ex.: 500 ml de água e 3 treinos por dia). No canto inferior direito há um
 quadrado clicável **Atividades ao ar livre** que abre uma tela com quantos km
 você consegue correr (editável), quantos kg você já perdeu, a meta diária de
-distância (em km, editável) e o registro de caminhadas e corridas com
-distância e duração. O app exige uma
+distância (em km, editável) e o registro de caminhadas e corridas. Ao tocar em
+**Caminhada** ou **Corrida**, o app usa o GPS do aparelho (ou a localização do
+navegador) para calcular sozinho a distância percorrida, com opções de pausar
+e retomar; ao finalizar, mostra um mapa **OpenStreetMap** com o percurso exato,
+marcando o início e o fim, e salva a rota para consulta posterior na lista de
+atividades. O GPS precisa de permissão de localização e funciona melhor em
+locais abertos; no site é necessário acessar por HTTPS (o GitHub Pages já
+oferece HTTPS). O app exige uma
 conta: para criar uma, informe e-mail, senha (mínimo de 6 caracteres) e gênero
 (Masculino, Feminino ou Outro). Com o Supabase configurado, a conta sincroniza
 o progresso entre dispositivos. Sem essa configuração, as contas ficam salvas
@@ -24,6 +30,29 @@ cronômetro não consegue avisar depois que a página ou o navegador é fechado.
 
 A estimativa de água usa 35 ml por kg e é apenas uma referência geral, não uma
 recomendação médica individual.
+
+## Site online e download
+
+O app é publicado automaticamente no GitHub Pages a cada push na branch
+`master`:
+
+**https://thomazbvcosta-alt.github.io/fitness/**
+
+No próprio site, o card **Baixar o app** permite:
+
+- **Instalar app**: instala como aplicativo (PWA) no celular ou computador e
+  abre direto da tela inicial; depois de instalado, o app funciona mesmo sem
+  internet (os dados continuam salvos no aparelho).
+- **Baixar para Android (APK)**: baixa o aplicativo Android em
+  `https://thomazbvcosta-alt.github.io/fitness/download/fitness.apk`.
+
+O deploy é feito pelo workflow [`.github/workflows/deploy-web.yml`](./.github/workflows/deploy-web.yml),
+que roda `flutter build web --release --base-href /fitness/` e publica o
+conteúdo de `build/web`. O APK fica versionado em `web/download/fitness.apk`;
+para atualizá-lo, rode `flutter build apk --release` e copie
+`build/app/outputs/flutter-apk/app-release.apk` para esse caminho. O APK de
+release está assinado com a chave de debug do Flutter, adequado para uso
+pessoal e instalação direta (não para publicação na Play Store).
 
 ## Executar
 

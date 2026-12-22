@@ -1,8 +1,48 @@
+import 'dart:async';
+
 import 'package:fitness/account_store.dart';
 import 'package:fitness/main.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _FakeGeolocator extends GeolocatorPlatform
+    with MockPlatformInterfaceMixin {
+  final StreamController<Position> positionController =
+      StreamController<Position>.broadcast();
+  LocationPermission permission = LocationPermission.whileInUse;
+  bool locationServiceEnabled = true;
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => locationServiceEnabled;
+
+  @override
+  Future<LocationPermission> checkPermission() async => permission;
+
+  @override
+  Future<LocationPermission> requestPermission() async => permission;
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
+      positionController.stream;
+
+  Future<void> dispose() => positionController.close();
+}
+
+Position _testPosition(double latitude, double longitude) => Position(
+  latitude: latitude,
+  longitude: longitude,
+  timestamp: DateTime.now(),
+  accuracy: 5,
+  altitude: 0,
+  altitudeAccuracy: 0,
+  heading: 0,
+  headingAccuracy: 0,
+  speed: 0,
+  speedAccuracy: 0,
+);
 
 Future<void> _seedSignedInAccount() async {
   final preferences = await SharedPreferences.getInstance();
@@ -264,8 +304,16 @@ void main() {
   });
 
   testWidgets(
-    'abre atividades ao ar livre e edita km, meta e caminhada/corrida',
+    'abre atividades ao ar livre, usa GPS, mostra mapa e mantém os dados',
     (tester) async {
+      final fakeGeolocator = _FakeGeolocator();
+      final previousGeolocator = GeolocatorPlatform.instance;
+      GeolocatorPlatform.instance = fakeGeolocator;
+      addTearDown(() async {
+        GeolocatorPlatform.instance = previousGeolocator;
+        await fakeGeolocator.dispose();
+      });
+
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
 
@@ -316,35 +364,103 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('log-run')));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('outdoor-distance-field')),
-        '2,5',
+      expect(find.text('Corrida com GPS'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('gps-distance'))).data,
+        '0,00',
       );
-      await tester.enterText(
-        find.byKey(const Key('outdoor-minutes-field')),
-        '20',
-      );
-      await tester.tap(find.text('Salvar atividade'));
+      await tester.tap(find.byKey(const Key('gps-start')));
       await tester.pumpAndSettle();
-      expect(find.text('Hoje: 2,5 de 3,0 km'), findsOneWidget);
-      expect(find.text('Corrida: 2,5 km • 20 min'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('gps-status'))).data,
+        'Aguardando sinal do GPS...',
+      );
+
+      for (final (lat, lng) in [
+        (0.0, 0.0),
+        (0.0075, 0.0),
+        (0.015, 0.0),
+        (0.015, 0.0075),
+      ]) {
+        fakeGeolocator.positionController.add(_testPosition(lat, lng));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('gps-distance'))).data,
+        '2,50',
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('gps-accuracy'))).data,
+        'Precisão do GPS: ±5 m',
+      );
+
+      await tester.tap(find.byKey(const Key('gps-pause')));
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('gps-status'))).data,
+        'Atividade pausada. Retome ou finalize para salvar.',
+      );
+      await tester.tap(find.byKey(const Key('gps-resume')));
+      await tester.pump();
+      fakeGeolocator.positionController.add(
+        _testPosition(0.016, 0.0075),
+      );
+      await tester.pumpAndSettle();
+      // O primeiro ponto após a pausa não soma a distância da pausa.
+      expect(
+        tester.widget<Text>(find.byKey(const Key('gps-distance'))).data,
+        '2,50',
+      );
+      fakeGeolocator.positionController.add(
+        _testPosition(0.017, 0.0075),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('gps-distance'))).data,
+        '2,61',
+      );
+
+      await tester.tap(find.byKey(const Key('gps-finish')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mapa do percurso'), findsOneWidget);
+      expect(find.byKey(const Key('activity-route-map')), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('activity-map-distance')))
+            .data,
+        '2,61 km',
+      );
+      await tester.tap(find.byKey(const Key('close-activity-map')));
+      await tester.pumpAndSettle();
+      expect(find.text('Hoje: 2,6 de 3,0 km'), findsOneWidget);
+      expect(find.text('Corrida: 2,6 km • 1 min'), findsOneWidget);
 
       await tester.ensureVisible(find.byKey(const Key('log-walk')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('log-walk')));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('outdoor-distance-field')),
-        '1',
-      );
-      await tester.enterText(
-        find.byKey(const Key('outdoor-minutes-field')),
-        '10',
-      );
-      await tester.tap(find.text('Salvar atividade'));
+      expect(find.text('Caminhada com GPS'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('gps-start')));
       await tester.pumpAndSettle();
-      expect(find.text('Hoje: 3,5 de 3,0 km'), findsOneWidget);
-      expect(find.text('Caminhada: 1,0 km • 10 min'), findsOneWidget);
+      for (final lng in [0.0, 0.00225, 0.0045]) {
+        fakeGeolocator.positionController.add(_testPosition(0.0, lng));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('gps-finish')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mapa do percurso'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('activity-map-distance')))
+            .data,
+        '0,50 km',
+      );
+      await tester.tap(find.byKey(const Key('close-activity-map')));
+      await tester.pumpAndSettle();
+      expect(find.text('Hoje: 3,1 de 3,0 km'), findsOneWidget);
+      expect(find.text('Caminhada: 0,5 km • 1 min'), findsOneWidget);
       expect(find.text('Meta diária alcançada. Muito bem!'), findsOneWidget);
 
       await tester.pageBack();
@@ -361,8 +477,22 @@ void main() {
             .data,
         '5,0 km',
       );
-      expect(find.text('Hoje: 3,5 de 3,0 km'), findsOneWidget);
-      expect(find.text('Corrida: 2,5 km • 20 min'), findsOneWidget);
+      expect(find.text('Hoje: 3,1 de 3,0 km'), findsOneWidget);
+      expect(find.text('Corrida: 2,6 km • 1 min'), findsOneWidget);
+      expect(find.text('Caminhada: 0,5 km • 1 min'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Corrida • 2,6 km'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Corrida • 2,6 km'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mapa do percurso'), findsOneWidget);
+      expect(find.byKey(const Key('activity-route-map')), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('activity-map-distance')))
+            .data,
+        '2,61 km',
+      );
     },
   );
 

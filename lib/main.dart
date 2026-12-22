@@ -2,7 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fitness/account_store.dart';
+import 'package:fitness/gps_tracker.dart';
+import 'package:fitness/outdoor_activity.dart';
+import 'package:fitness/outdoor_tracking.dart';
 import 'package:fitness/platform_alert.dart' as platform_alert;
+import 'package:fitness/web_install.dart'
+    if (dart.library.js_interop) 'package:fitness/web_install_web.dart'
+    as web_install;
 import 'package:fitness/workout_alarm_service.dart';
 import 'package:flutter/services.dart'
     show Clipboard, ClipboardData, MissingPluginException, PlatformException;
@@ -939,12 +945,46 @@ class _ProgressPageState extends State<ProgressPage> {
               'Um tipo de atividade ao ar livre está inválido.',
             );
           }
+          final route = <RoutePoint>[];
+          final rawRoute = item['route'];
+          if (rawRoute != null) {
+            if (rawRoute is! List<dynamic>) {
+              throw const FormatException(
+                'O percurso de uma atividade ao ar livre está inválido.',
+              );
+            }
+            for (final rawPoint in rawRoute) {
+              if (rawPoint is! Map<String, dynamic> ||
+                  rawPoint['lat'] is! num ||
+                  rawPoint['lng'] is! num) {
+                throw const FormatException(
+                  'Um ponto do percurso de atividade ao ar livre está inválido.',
+                );
+              }
+              final latitude = (rawPoint['lat'] as num).toDouble();
+              final longitude = (rawPoint['lng'] as num).toDouble();
+              if (!latitude.isFinite ||
+                  !longitude.isFinite ||
+                  latitude < -90 ||
+                  latitude > 90 ||
+                  longitude < -180 ||
+                  longitude > 180) {
+                throw const FormatException(
+                  'Um ponto do percurso de atividade ao ar livre está inválido.',
+                );
+              }
+              route.add(
+                RoutePoint(latitude: latitude, longitude: longitude),
+              );
+            }
+          }
           savedOutdoorActivities.add(
             OutdoorActivityEntry(
               date: DateTime.parse(item['date'] as String),
               type: type,
               km: (item['km'] as num).toDouble(),
               minutes: item['minutes'] as int,
+              route: route,
             ),
           );
         }
@@ -1052,6 +1092,7 @@ class _ProgressPageState extends State<ProgressPage> {
               'type': entry.type.value,
               'km': entry.km,
               'minutes': entry.minutes,
+              'route': entry.route.map((point) => point.toJson()).toList(),
             },
           )
           .toList(),
@@ -1562,9 +1603,96 @@ class _ProgressPageState extends State<ProgressPage> {
           ),
           const SizedBox(height: 16),
           _buildProfileCard(context),
+          if (web_install.isWebApp && !web_install.isAppInstalled) ...[
+            const SizedBox(height: 16),
+            _buildDownloadAppCard(context),
+          ],
           const SizedBox(height: 24),
           _buildHistorySection(context),
         ],
+      ),
+    );
+  }
+
+  Future<void> _installWebApp() async {
+    final result = await web_install.promptInstall();
+    if (!mounted) return;
+    final message = switch (result) {
+      'accepted' => 'App instalado! Abra pelo ícone na tela inicial.',
+      'dismissed' =>
+        'Instalação cancelada. Você pode instalar depois pelo menu do navegador.',
+      _ =>
+        'Para instalar, abra o menu do navegador e escolha "Instalar app" '
+            'ou "Adicionar à tela inicial".',
+    };
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _downloadAndroidApk() {
+    web_install.openDownload('download/fitness.apk');
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Baixando o aplicativo para Android (fitness.apk)...'),
+      ),
+    );
+  }
+
+  Widget _buildDownloadAppCard(BuildContext context) {
+    return Card(
+      key: const Key('download-app-card'),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _IconBadge(
+                  icon: Icons.download_for_offline_outlined,
+                  color: Color(0xFF177A5B),
+                  background: Color(0xFFE8F4EF),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Baixar o app',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Instale no celular ou computador para abrir direto da tela '
+              'inicial e usar mesmo sem internet, ou baixe o APK para Android.',
+              style: TextStyle(color: Color(0xFF718078), height: 1.35),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const Key('install-web-app'),
+                onPressed: _installWebApp,
+                icon: const Icon(Icons.install_mobile_rounded),
+                label: const Text('Instalar app'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('download-android-apk'),
+                onPressed: _downloadAndroidApk,
+                icon: const Icon(Icons.android_rounded),
+                label: const Text('Baixar para Android (APK)'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1609,8 +1737,8 @@ class _ProgressPageState extends State<ProgressPage> {
             const _OnboardingStep(
               number: '3',
               text:
-                  'Use o quadrado "Atividades ao ar livre" para anotar '
-                  'caminhadas e corridas.',
+                  'Use o quadrado "Atividades ao ar livre" para registrar '
+                  'caminhadas e corridas pelo GPS e ver o mapa do percurso.',
             ),
             const SizedBox(height: 14),
             SizedBox(
@@ -2250,37 +2378,6 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 }
 
-enum OutdoorActivityType {
-  walk('walk', 'Caminhada'),
-  run('run', 'Corrida');
-
-  const OutdoorActivityType(this.value, this.label);
-
-  final String value;
-  final String label;
-
-  static OutdoorActivityType? fromValue(String? value) {
-    for (final type in OutdoorActivityType.values) {
-      if (type.value == value) return type;
-    }
-    return null;
-  }
-}
-
-class OutdoorActivityEntry {
-  const OutdoorActivityEntry({
-    required this.date,
-    required this.type,
-    required this.km,
-    required this.minutes,
-  });
-
-  final DateTime date;
-  final OutdoorActivityType type;
-  final double km;
-  final int minutes;
-}
-
 class _OutdoorActivitiesPage extends StatefulWidget {
   const _OutdoorActivitiesPage({
     required this.initialRunningCapacityKm,
@@ -2365,13 +2462,23 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
   }
 
   Future<void> _logActivity(OutdoorActivityType type) async {
-    final entry = await showDialog<OutdoorActivityEntry>(
-      context: context,
-      builder: (_) => _OutdoorActivityDialog(type: type),
+    final entry = await Navigator.of(context).push<OutdoorActivityEntry>(
+      MaterialPageRoute<OutdoorActivityEntry>(
+        builder: (_) => GpsActivityPage(type: type),
+      ),
     );
-    if (entry == null) return;
+    if (entry == null || !mounted) return;
     setState(() => _activities.add(entry));
     widget.onActivityAdded(entry);
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => ActivityMapPage(entry: entry)),
+    );
+  }
+
+  Future<void> _openMap(OutdoorActivityEntry entry) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => ActivityMapPage(entry: entry)),
+    );
   }
 
   @override
@@ -2682,6 +2789,9 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
               ...recentActivities.take(10).map(
                 (entry) => ListTile(
                   contentPadding: EdgeInsets.zero,
+                  onTap: entry.route.length >= 2
+                      ? () => _openMap(entry)
+                      : null,
                   leading: Icon(
                     entry.type == OutdoorActivityType.walk
                         ? Icons.directions_walk_rounded
@@ -2694,6 +2804,12 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
                   subtitle: Text(
                     '${entry.minutes} min • ${_shortDate(entry.date)}',
                   ),
+                  trailing: entry.route.length >= 2
+                      ? const Icon(
+                          Icons.map_outlined,
+                          color: Color(0xFF177A5B),
+                        )
+                      : null,
                 ),
               ),
           ],
@@ -2792,110 +2908,6 @@ class _OutdoorNumberDialogState extends State<_OutdoorNumberDialog> {
             Navigator.pop(context, value);
           },
           child: Text(widget.saveLabel),
-        ),
-      ],
-    );
-  }
-}
-
-class _OutdoorActivityDialog extends StatefulWidget {
-  const _OutdoorActivityDialog({required this.type});
-
-  final OutdoorActivityType type;
-
-  @override
-  State<_OutdoorActivityDialog> createState() => _OutdoorActivityDialogState();
-}
-
-class _OutdoorActivityDialogState extends State<_OutdoorActivityDialog> {
-  final _distanceController = TextEditingController();
-  final _minutesController = TextEditingController();
-  String? _errorMessage;
-
-  @override
-  void dispose() {
-    _distanceController.dispose();
-    _minutesController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text('Registrar ${widget.type.label.toLowerCase()}'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              key: const Key('outdoor-distance-field'),
-              controller: _distanceController,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Distância percorrida',
-                suffixText: 'km',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('outdoor-minutes-field'),
-              controller: _minutesController,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Duração',
-                suffixText: 'min',
-              ),
-            ),
-            if (_errorMessage != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _errorMessage!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: () {
-            final km = double.tryParse(
-              _distanceController.text.trim().replaceAll(',', '.'),
-            );
-            final minutes = int.tryParse(_minutesController.text.trim());
-            if (km == null ||
-                km <= 0 ||
-                km > 1000 ||
-                minutes == null ||
-                minutes <= 0 ||
-                minutes > 1440) {
-              setState(() {
-                _errorMessage =
-                    'Informe uma distância maior que zero (até 1.000 km) e '
-                    'uma duração de 1 a 1.440 min.';
-              });
-              return;
-            }
-            Navigator.pop(
-              context,
-              OutdoorActivityEntry(
-                date: DateTime.now(),
-                type: widget.type,
-                km: km,
-                minutes: minutes,
-              ),
-            );
-          },
-          child: const Text('Salvar atividade'),
         ),
       ],
     );

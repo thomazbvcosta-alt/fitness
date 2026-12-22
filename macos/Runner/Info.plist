@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Usamos sua localização para calcular a distância e mostrar o mapa do seu percurso.</string>
 </dict>
 </plist>

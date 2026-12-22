@@ -45,6 +45,31 @@
 
   <title>Fitness | Acompanhe sua evolução</title>
   <link rel="manifest" href="manifest.json">
+  <script>
+    window.__fitnessIsStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+    window.__fitnessInstallPrompt = null;
+    window.addEventListener('beforeinstallprompt', function (event) {
+      event.preventDefault();
+      window.__fitnessInstallPrompt = event;
+    });
+    window.addEventListener('appinstalled', function () {
+      window.__fitnessInstallPrompt = null;
+    });
+    window.__fitnessPromptInstall = async function () {
+      var prompt = window.__fitnessInstallPrompt;
+      if (!prompt) return 'unavailable';
+      window.__fitnessInstallPrompt = null;
+      prompt.prompt();
+      try {
+        var choice = await prompt.userChoice;
+        return choice && choice.outcome ? choice.outcome : 'dismissed';
+      } catch (error) {
+        return 'unavailable';
+      }
+    };
+  </script>
 </head>
 <body>
   <!--
