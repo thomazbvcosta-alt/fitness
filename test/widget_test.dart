@@ -1,11 +1,178 @@
+import 'package:fitness/account_store.dart';
 import 'package:fitness/main.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+Future<void> _seedSignedInAccount() async {
+  final preferences = await SharedPreferences.getInstance();
+  final store = LocalAccountStore(preferences);
+  await store.createAccount(
+    email: 'teste@example.com',
+    password: '123456',
+    gender: AccountGender.female,
+  );
+}
+
 void main() {
-  setUp(() {
+  setUp(() async {
     SharedPreferences.setMockInitialValues({});
+    await _seedSignedInAccount();
+  });
+
+  testWidgets('exige gênero para criar conta e mostra o gênero no perfil', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Entrar'), findsOneWidget);
+    await tester.tap(find.text('Ainda não tem conta? Criar conta'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('auth-email-field')),
+      'nova@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('auth-password-field')),
+      '123456',
+    );
+    await tester.tap(find.byKey(const Key('auth-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Selecione seu gênero.'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('auth-gender-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Masculino').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('auth-submit')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Um passo de cada vez.'), findsOneWidget);
+    expect(find.textContaining('nova@example.com'), findsOneWidget);
+    expect(find.text('Masculino'), findsOneWidget);
+  });
+
+  testWidgets('faz login com e-mail e senha e permite sair da conta', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('sign-out')));
+    await tester.pumpAndSettle();
+    expect(find.text('Entrar'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('auth-email-field')),
+      'teste@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('auth-password-field')),
+      'senha-errada',
+    );
+    await tester.tap(find.byKey(const Key('auth-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('E-mail ou senha incorretos.'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('auth-password-field')),
+      '123456',
+    );
+    await tester.tap(find.byKey(const Key('auth-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Um passo de cada vez.'), findsOneWidget);
+    expect(find.text('Feminino'), findsOneWidget);
+  });
+
+  testWidgets('separa o progresso por conta local e salva o gênero editado', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('add-water-250')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-water-250')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('water-total'))).data,
+      '250 ml',
+    );
+
+    await tester.tap(find.byKey(const Key('edit-profile')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('profile-gender-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Outro').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Salvar perfil'));
+    await tester.pumpAndSettle();
+    expect(find.text('Outro'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sign-out')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ainda não tem conta? Criar conta'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('auth-email-field')),
+      'outra@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('auth-password-field')),
+      'abcdef',
+    );
+    await tester.tap(find.byKey(const Key('auth-gender-field')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Feminino').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('auth-submit')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0 ml'), findsOneWidget);
+    expect(find.text('Feminino'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sign-out')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('auth-email-field')),
+      'teste@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('auth-password-field')),
+      '123456',
+    );
+    await tester.tap(find.byKey(const Key('auth-submit')));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<Text>(find.byKey(const Key('water-total'))).data,
+      '250 ml',
+    );
+    expect(find.text('Outro'), findsOneWidget);
+  });
+
+  testWidgets('mostra guia inicial e lembra quando foi dispensado', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('onboarding-guide')), findsOneWidget);
+    expect(find.text('Comece por aqui'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('dismiss-guide')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dismiss-guide')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('onboarding-guide')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('onboarding-guide')), findsNothing);
   });
 
   testWidgets('registra água e mantém o total salvo ao reabrir', (
@@ -15,6 +182,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('0 ml'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('add-water-250')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-water-250')));
     await tester.pumpAndSettle();
     expect(
@@ -30,6 +199,195 @@ void main() {
     expect(
       tester.widget<Text>(find.byKey(const Key('water-total'))).data,
       '250 ml',
+    );
+  });
+
+  testWidgets('define metas diárias de 3 treinos e 500 ml e acompanha o hoje', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('0 de 3 metas concluídas hoje'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('edit-daily-goals')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('edit-daily-goals')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('daily-water-goal-field')),
+      '500',
+    );
+    await tester.enterText(
+      find.byKey(const Key('daily-workout-goal-field')),
+      '3',
+    );
+    await tester.enterText(
+      find.byKey(const Key('daily-minute-goal-field')),
+      '90',
+    );
+    await tester.tap(find.text('Salvar metas diárias'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0 de 500 ml'), findsOneWidget);
+    expect(find.text('0 de 3 treinos'), findsOneWidget);
+    expect(find.text('0 de 90 min'), findsOneWidget);
+    expect(find.text('Meta: 500 ml'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('add-water-500')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-water-500')));
+    await tester.pumpAndSettle();
+    expect(find.text('500 de 500 ml'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('log-workout')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('log-workout')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('training-minutes-field')),
+      '90',
+    );
+    await tester.tap(find.text('Salvar treino'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 de 3 treinos'), findsOneWidget);
+    expect(find.text('90 de 90 min'), findsOneWidget);
+    expect(find.text('2 de 3 metas concluídas hoje'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(find.text('500 de 500 ml'), findsOneWidget);
+    expect(find.text('1 de 3 treinos'), findsOneWidget);
+    expect(find.text('90 de 90 min'), findsOneWidget);
+  });
+
+  testWidgets(
+    'abre atividades ao ar livre e edita km, meta e caminhada/corrida',
+    (tester) async {
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('outdoor-activities-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Atividades ao ar livre'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('outdoor-running-capacity')))
+            .data,
+        '— km',
+      );
+      expect(
+        find.text('Nenhuma caminhada ou corrida registrada ainda.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('edit-running-capacity')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('running-capacity-field')),
+        '5',
+      );
+      await tester.tap(find.text('Salvar capacidade'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('outdoor-running-capacity')))
+            .data,
+        '5,0 km',
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const Key('edit-outdoor-daily-goal')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('edit-outdoor-daily-goal')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('outdoor-daily-goal-field')),
+        '3',
+      );
+      await tester.tap(find.text('Salvar meta'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hoje: 0,0 de 3,0 km'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('log-run')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('log-run')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('outdoor-distance-field')),
+        '2,5',
+      );
+      await tester.enterText(
+        find.byKey(const Key('outdoor-minutes-field')),
+        '20',
+      );
+      await tester.tap(find.text('Salvar atividade'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hoje: 2,5 de 3,0 km'), findsOneWidget);
+      expect(find.text('Corrida: 2,5 km • 20 min'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('log-walk')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('log-walk')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('outdoor-distance-field')),
+        '1',
+      );
+      await tester.enterText(
+        find.byKey(const Key('outdoor-minutes-field')),
+        '10',
+      );
+      await tester.tap(find.text('Salvar atividade'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hoje: 3,5 de 3,0 km'), findsOneWidget);
+      expect(find.text('Caminhada: 1,0 km • 10 min'), findsOneWidget);
+      expect(find.text('Meta diária alcançada. Muito bem!'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('outdoor-activities-button')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('outdoor-running-capacity')))
+            .data,
+        '5,0 km',
+      );
+      expect(find.text('Hoje: 3,5 de 3,0 km'), findsOneWidget);
+      expect(find.text('Corrida: 2,5 km • 20 min'), findsOneWidget);
+    },
+  );
+
+  testWidgets('mostra quantos kg foram perdidos em atividades ao ar livre', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    for (final weight in ['82', '80']) {
+      await tester.ensureVisible(find.byKey(const Key('log-weight')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('log-weight')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('weight-field')), weight);
+      await tester.tap(find.text('Salvar peso'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.byKey(const Key('outdoor-activities-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Você perdeu'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('outdoor-weight-lost'))).data,
+      '2,0 kg',
     );
   });
 

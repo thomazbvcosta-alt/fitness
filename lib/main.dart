@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fitness/account_store.dart';
 import 'package:fitness/platform_alert.dart' as platform_alert;
 import 'package:fitness/workout_alarm_service.dart';
 import 'package:flutter/services.dart'
@@ -92,7 +93,7 @@ class _OnlineGate extends StatelessWidget {
         message: 'Informe SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY para ativar a sincronização.',
       );
     }
-    if (supabaseClient == null) return const ProgressPage();
+    if (supabaseClient == null) return const _LocalAccountGate();
 
     return StreamBuilder<AuthState>(
       stream: supabaseClient!.auth.onAuthStateChange,
@@ -105,10 +106,234 @@ class _OnlineGate extends StatelessWidget {
         }
         final user = supabaseClient!.auth.currentUser;
         if (user == null) return _AuthPage(supabaseClient: supabaseClient!);
+        final gender = AccountGender.fromValue(user.userMetadata?['gender']);
+        if (gender == null) {
+          return _MissingGenderPage(
+            key: ValueKey('missing-gender-${user.id}'),
+            supabaseClient: supabaseClient!,
+          );
+        }
         return ProgressPage(
           key: ValueKey(user.id),
           supabaseClient: supabaseClient,
           userId: user.id,
+          accountEmail: user.email,
+          gender: gender,
+          onGenderChanged: (gender) async {
+            await supabaseClient!.auth.updateUser(
+              UserAttributes(data: <String, dynamic>{'gender': gender.value}),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _MissingGenderPage extends StatefulWidget {
+  const _MissingGenderPage({super.key, required this.supabaseClient});
+
+  final SupabaseClient supabaseClient;
+
+  @override
+  State<_MissingGenderPage> createState() => _MissingGenderPageState();
+}
+
+class _MissingGenderPageState extends State<_MissingGenderPage> {
+  AccountGender? _gender;
+  bool _isLoading = false;
+  String? _errorMessage;
+
+  Future<void> _save() async {
+    if (_isLoading) return;
+    final gender = _gender;
+    if (gender == null) {
+      setState(() => _errorMessage = 'Selecione seu gênero.');
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      await widget.supabaseClient.auth.updateUser(
+        UserAttributes(data: <String, dynamic>{'gender': gender.value}),
+      );
+    } on AuthException catch (error) {
+      if (mounted) setState(() => _errorMessage = error.message);
+    } on ClientException catch (error) {
+      if (mounted) setState(() => _errorMessage = error.message);
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const _IconBadge(
+                      icon: Icons.person_outline_rounded,
+                      color: Color(0xFF177A5B),
+                      background: Color(0xFFE8F4EF),
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'Complete seu cadastro',
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    const Text(
+                      'Selecione seu gênero para continuar.',
+                      style: TextStyle(color: Color(0xFF718078)),
+                    ),
+                    const SizedBox(height: 20),
+                    DropdownButtonFormField<AccountGender>(
+                      key: const Key('missing-gender-field'),
+                      initialValue: _gender,
+                      decoration: const InputDecoration(
+                        labelText: 'Gênero',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        for (final gender in AccountGender.values)
+                          DropdownMenuItem(
+                            value: gender,
+                            child: Text(gender.label),
+                          ),
+                      ],
+                      onChanged: _isLoading
+                          ? null
+                          : (value) {
+                              setState(() {
+                                _gender = value;
+                                _errorMessage = null;
+                              });
+                            },
+                    ),
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        _errorMessage!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    FilledButton(
+                      key: const Key('missing-gender-submit'),
+                      onPressed: _isLoading ? null : _save,
+                      child: _isLoading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Salvar e continuar'),
+                    ),
+                    TextButton(
+                      onPressed: _isLoading
+                          ? null
+                          : () => widget.supabaseClient.auth.signOut(),
+                      child: const Text('Sair da conta'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LocalAccountGate extends StatefulWidget {
+  const _LocalAccountGate();
+
+  @override
+  State<_LocalAccountGate> createState() => _LocalAccountGateState();
+}
+
+class _LocalAccountGateState extends State<_LocalAccountGate> {
+  late final Future<void> _loadFuture;
+  LocalAccountStore? _store;
+  LocalAccount? _account;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFuture = _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    final preferences = await SharedPreferences.getInstance();
+    final store = LocalAccountStore(preferences);
+    _store = store;
+    _account = store.currentAccount();
+  }
+
+  Future<void> _signOut() async {
+    await _store?.signOut();
+    if (!mounted) return;
+    setState(() => _account = null);
+  }
+
+  Future<void> _updateGender(AccountGender gender) async {
+    final account = _account;
+    final store = _store;
+    if (account == null || store == null) return;
+    final updated = await store.updateGender(account.id, gender);
+    if (!mounted) return;
+    setState(() => _account = updated);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: _loadFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return _SetupMessage(
+            title: 'Erro ao carregar a conta',
+            message: snapshot.error.toString(),
+          );
+        }
+        final account = _account;
+        final store = _store;
+        if (account == null || store == null) {
+          return _AuthPage(
+            localStore: store,
+            onLocalSignedIn: (signedIn) {
+              setState(() => _account = signedIn);
+            },
+          );
+        }
+        return ProgressPage(
+          key: ValueKey('local-${account.id}'),
+          userId: 'local_${account.id}',
+          accountEmail: account.email,
+          gender: account.gender,
+          onSignOut: _signOut,
+          onGenderChanged: _updateGender,
         );
       },
     );
@@ -116,9 +341,18 @@ class _OnlineGate extends StatelessWidget {
 }
 
 class _AuthPage extends StatefulWidget {
-  const _AuthPage({required this.supabaseClient});
+  const _AuthPage({
+    this.supabaseClient,
+    this.localStore,
+    this.onLocalSignedIn,
+  }) : assert(
+         (supabaseClient != null) != (localStore != null),
+         'Informe supabaseClient ou localStore.',
+       );
 
-  final SupabaseClient supabaseClient;
+  final SupabaseClient? supabaseClient;
+  final LocalAccountStore? localStore;
+  final ValueChanged<LocalAccount>? onLocalSignedIn;
 
   @override
   State<_AuthPage> createState() => _AuthPageState();
@@ -127,6 +361,7 @@ class _AuthPage extends StatefulWidget {
 class _AuthPageState extends State<_AuthPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  AccountGender? _gender;
   bool _createAccount = false;
   bool _isLoading = false;
   String? _errorMessage;
@@ -139,21 +374,31 @@ class _AuthPageState extends State<_AuthPage> {
     super.dispose();
   }
 
+  void _showError(String message) {
+    setState(() {
+      _errorMessage = message;
+      _infoMessage = null;
+    });
+  }
+
   Future<void> _submit() async {
+    if (_isLoading) return;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     if (email.isEmpty || password.isEmpty) {
-      setState(() {
-        _errorMessage = 'Informe seu e-mail e sua senha.';
-        _infoMessage = null;
-      });
+      _showError('Informe seu e-mail e sua senha.');
+      return;
+    }
+    if (!LocalAccountStore.isValidEmail(email)) {
+      _showError('Informe um e-mail válido.');
       return;
     }
     if (_createAccount && password.length < 6) {
-      setState(() {
-        _errorMessage = 'A senha deve ter pelo menos 6 caracteres.';
-        _infoMessage = null;
-      });
+      _showError('A senha deve ter pelo menos 6 caracteres.');
+      return;
+    }
+    if (_createAccount && _gender == null) {
+      _showError('Selecione seu gênero.');
       return;
     }
 
@@ -163,27 +408,62 @@ class _AuthPageState extends State<_AuthPage> {
       _infoMessage = null;
     });
     try {
+      final client = widget.supabaseClient;
       if (_createAccount) {
-        final response = await widget.supabaseClient.auth.signUp(
+        final gender = _gender!;
+        if (client == null) {
+          final account = await widget.localStore!.createAccount(
+            email: email,
+            password: password,
+            gender: gender,
+          );
+          if (mounted) widget.onLocalSignedIn?.call(account);
+        } else {
+          final response = await client.auth.signUp(
+            email: email,
+            password: password,
+            data: <String, dynamic>{'gender': gender.value},
+          );
+          if (response.session == null && mounted) {
+            setState(() {
+              _infoMessage =
+                  'Conta criada. Confira seu e-mail para confirmar o cadastro.';
+            });
+          }
+        }
+      } else if (client == null) {
+        final account = await widget.localStore!.signIn(
           email: email,
           password: password,
         );
-        if (response.session == null && mounted) {
-          setState(() {
-            _infoMessage =
-                'Conta criada. Confira seu e-mail para confirmar o cadastro.';
-          });
-        }
+        if (mounted) widget.onLocalSignedIn?.call(account);
       } else {
-        await widget.supabaseClient.auth.signInWithPassword(
+        await client.auth.signInWithPassword(
           email: email,
           password: password,
         );
       }
     } on AuthException catch (error) {
-      if (mounted) setState(() => _errorMessage = error.message);
+      if (mounted) {
+        setState(() {
+          _errorMessage = error.message;
+          _infoMessage = null;
+        });
+      }
+    } on LocalAccountException catch (error) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = error.message;
+          _infoMessage = null;
+        });
+      }
     } on ClientException catch (error) {
-      if (mounted) setState(() => _errorMessage = error.message);
+      if (mounted) {
+        setState(() {
+          _errorMessage = error.message;
+          _infoMessage = null;
+        });
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -212,15 +492,20 @@ class _AuthPageState extends State<_AuthPage> {
                     ),
                     const SizedBox(height: 18),
                     Text(
-                      'Seu progresso, em todos os aparelhos.',
+                      widget.supabaseClient != null
+                          ? 'Seu progresso, em todos os aparelhos.'
+                          : 'Seu progresso sempre com você.',
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
-                      'Entre ou crie uma conta para sincronizar seus dados '
-                      'com segurança.',
-                      style: TextStyle(color: Color(0xFF718078)),
+                    Text(
+                      widget.supabaseClient != null
+                          ? 'Entre ou crie uma conta para sincronizar seus '
+                                'dados com segurança.'
+                          : 'Entre ou crie uma conta para acompanhar seu '
+                                'progresso neste aparelho.',
+                      style: const TextStyle(color: Color(0xFF718078)),
                     ),
                     const SizedBox(height: 20),
                     TextField(
@@ -249,6 +534,32 @@ class _AuthPageState extends State<_AuthPage> {
                       ),
                       onSubmitted: (_) => _submit(),
                     ),
+                    if (_createAccount) ...[
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<AccountGender>(
+                        key: const Key('auth-gender-field'),
+                        initialValue: _gender,
+                        decoration: const InputDecoration(
+                          labelText: 'Gênero',
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          for (final gender in AccountGender.values)
+                            DropdownMenuItem(
+                              value: gender,
+                              child: Text(gender.label),
+                            ),
+                        ],
+                        onChanged: _isLoading
+                            ? null
+                            : (value) {
+                                setState(() {
+                                  _gender = value;
+                                  _errorMessage = null;
+                                });
+                              },
+                      ),
+                    ],
                     if (_errorMessage != null) ...[
                       const SizedBox(height: 12),
                       Text(
@@ -338,10 +649,22 @@ class _SetupMessage extends StatelessWidget {
 }
 
 class ProgressPage extends StatefulWidget {
-  const ProgressPage({super.key, this.supabaseClient, this.userId});
+  const ProgressPage({
+    super.key,
+    this.supabaseClient,
+    this.userId,
+    this.accountEmail,
+    this.gender,
+    this.onSignOut,
+    this.onGenderChanged,
+  });
 
   final SupabaseClient? supabaseClient;
   final String? userId;
+  final String? accountEmail;
+  final AccountGender? gender;
+  final Future<void> Function()? onSignOut;
+  final Future<void> Function(AccountGender gender)? onGenderChanged;
 
   @override
   State<ProgressPage> createState() => _ProgressPageState();
@@ -357,12 +680,18 @@ class _ProgressPageState extends State<ProgressPage> {
   int? _waterGoalOverrideMl;
   int? _ageYears;
   int? _heightCm;
+  AccountGender? _gender;
   final Map<String, int> _waterByDay = {};
   final List<WeightEntry> _weights = [];
   final List<TrainingEntry> _trainings = [];
   Map<String, TrainingGoal> _trainingGoals = _defaultTrainingGoals();
   _HistoryPeriod _trainingPeriod = _HistoryPeriod.day;
   _HistoryPeriod _historyPeriod = _HistoryPeriod.day;
+  static const _defaultOutdoorDailyGoalKm = 5.0;
+  bool _guideDismissed = false;
+  double? _runningCapacityKm;
+  double? _outdoorDailyGoalOverrideKm;
+  final List<OutdoorActivityEntry> _outdoorActivities = [];
 
   String get _localStorageKey =>
       widget.userId == null ? _storageKey : '${_storageKey}_${widget.userId}';
@@ -370,6 +699,7 @@ class _ProgressPageState extends State<ProgressPage> {
   @override
   void initState() {
     super.initState();
+    _gender = widget.gender;
     _loadFuture = _loadData();
   }
 
@@ -378,7 +708,21 @@ class _ProgressPageState extends State<ProgressPage> {
     String? savedData;
     final client = widget.supabaseClient;
     if (client == null) {
-      savedData = preferences.getString(_storageKey);
+      savedData = preferences.getString(_localStorageKey);
+      if (savedData == null) {
+        final legacyData = preferences.getString(_storageKey);
+        if (legacyData != null) {
+          final copied = await preferences.setString(
+            _localStorageKey,
+            legacyData,
+          );
+          if (!copied) {
+            throw StateError('Não foi possível migrar os dados locais.');
+          }
+          await preferences.remove(_storageKey);
+          savedData = legacyData;
+        }
+      }
     } else {
       final userId = widget.userId;
       if (userId == null) {
@@ -430,6 +774,9 @@ class _ProgressPageState extends State<ProgressPage> {
     final savedWeights = <WeightEntry>[];
     final savedTrainings = <TrainingEntry>[];
     final savedTrainingGoals = _defaultTrainingGoals();
+    double? savedRunningCapacityKm;
+    double? savedOutdoorDailyGoalKm;
+    final savedOutdoorActivities = <OutdoorActivityEntry>[];
 
     if (savedData != null) {
       final decoded = jsonDecode(savedData);
@@ -540,11 +887,75 @@ class _ProgressPageState extends State<ProgressPage> {
           );
         }
       }
+
+      final runningCapacity = decoded['runningCapacityKm'];
+      if (runningCapacity != null &&
+          (runningCapacity is! num ||
+              runningCapacity <= 0 ||
+              runningCapacity > 1000)) {
+        throw const FormatException(
+          'A capacidade de corrida está inválida.',
+        );
+      }
+      savedRunningCapacityKm = runningCapacity == null
+          ? null
+          : (runningCapacity as num).toDouble();
+
+      final outdoorGoal = decoded['outdoorDailyGoalKm'];
+      if (outdoorGoal != null &&
+          (outdoorGoal is! num || outdoorGoal <= 0 || outdoorGoal > 1000)) {
+        throw const FormatException(
+          'A meta diária de atividades ao ar livre está inválida.',
+        );
+      }
+      savedOutdoorDailyGoalKm = outdoorGoal == null
+          ? null
+          : (outdoorGoal as num).toDouble();
+
+      final outdoorActivities = decoded['outdoorActivities'];
+      if (outdoorActivities != null) {
+        if (outdoorActivities is! List<dynamic>) {
+          throw const FormatException(
+            'O histórico de atividades ao ar livre está inválido.',
+          );
+        }
+        for (final item in outdoorActivities) {
+          if (item is! Map<String, dynamic> ||
+              item['date'] is! String ||
+              item['type'] is! String ||
+              item['km'] is! num ||
+              (item['km'] as num) <= 0 ||
+              (item['km'] as num) > 1000 ||
+              item['minutes'] is! int ||
+              (item['minutes'] as int) <= 0 ||
+              (item['minutes'] as int) > 1440) {
+            throw const FormatException(
+              'Um registro de atividade ao ar livre está inválido.',
+            );
+          }
+          final type = OutdoorActivityType.fromValue(item['type'] as String);
+          if (type == null) {
+            throw const FormatException(
+              'Um tipo de atividade ao ar livre está inválido.',
+            );
+          }
+          savedOutdoorActivities.add(
+            OutdoorActivityEntry(
+              date: DateTime.parse(item['date'] as String),
+              type: type,
+              km: (item['km'] as num).toDouble(),
+              minutes: item['minutes'] as int,
+            ),
+          );
+        }
+      }
     }
 
     savedWeights.sort((a, b) => a.date.compareTo(b.date));
     savedTrainings.sort((a, b) => a.date.compareTo(b.date));
+    savedOutdoorActivities.sort((a, b) => a.date.compareTo(b.date));
     _preferences = preferences;
+    _guideDismissed = preferences.getBool(_guideDismissedKey) ?? false;
     _defaultWaterGoalMl = savedGoal;
     _waterGoalOverrideMl = savedGoalOverride;
     _ageYears = savedAge;
@@ -559,6 +970,11 @@ class _ProgressPageState extends State<ProgressPage> {
       ..clear()
       ..addAll(savedTrainings);
     _trainingGoals = savedTrainingGoals;
+    _runningCapacityKm = savedRunningCapacityKm;
+    _outdoorDailyGoalOverrideKm = savedOutdoorDailyGoalKm;
+    _outdoorActivities
+      ..clear()
+      ..addAll(savedOutdoorActivities);
   }
 
   Future<void> _uploadProgressJson(String serializedData) async {
@@ -627,6 +1043,18 @@ class _ProgressPageState extends State<ProgressPage> {
           'minutes': goal.minutes,
         }),
       ),
+      'runningCapacityKm': _runningCapacityKm,
+      'outdoorDailyGoalKm': _outdoorDailyGoalOverrideKm,
+      'outdoorActivities': _outdoorActivities
+          .map(
+            (entry) => <String, Object>{
+              'date': entry.date.toIso8601String(),
+              'type': entry.type.value,
+              'km': entry.km,
+              'minutes': entry.minutes,
+            },
+          )
+          .toList(),
     };
     final serializedData = jsonEncode(data);
     final save = _saveQueue.then((_) => _persistData(serializedData));
@@ -700,6 +1128,51 @@ class _ProgressPageState extends State<ProgressPage> {
     return _weights.first.kg - _weights.last.kg;
   }
 
+  String get _guideDismissedKey => widget.userId == null
+      ? 'fitness_guide_dismissed_v1'
+      : 'fitness_guide_dismissed_v1_${widget.userId}';
+
+  bool get _hasAnyProgress =>
+      _waterByDay.values.any((milliliters) => milliliters > 0) ||
+      _weights.isNotEmpty ||
+      _trainings.isNotEmpty ||
+      _outdoorActivities.isNotEmpty;
+
+  Future<void> _dismissGuide() async {
+    setState(() => _guideDismissed = true);
+    await _preferences?.setBool(_guideDismissedKey, true);
+  }
+
+  double get _outdoorDailyGoalKm =>
+      _outdoorDailyGoalOverrideKm ?? _defaultOutdoorDailyGoalKm;
+
+  Future<void> _openOutdoorActivities() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _OutdoorActivitiesPage(
+          initialRunningCapacityKm: _runningCapacityKm,
+          initialDailyGoalKm: _outdoorDailyGoalKm,
+          weightChangeKg: _weightChange,
+          initialActivities: List<OutdoorActivityEntry>.of(
+            _outdoorActivities,
+          ),
+          onRunningCapacityChanged: (km) {
+            setState(() => _runningCapacityKm = km);
+            _saveData();
+          },
+          onDailyGoalChanged: (km) {
+            setState(() => _outdoorDailyGoalOverrideKm = km);
+            _saveData();
+          },
+          onActivityAdded: (entry) {
+            setState(() => _outdoorActivities.add(entry));
+            _saveData();
+          },
+        ),
+      ),
+    );
+  }
+
   void _addWater(int milliliters) {
     setState(() {
       _waterByDay[_todayKey] = _waterToday + milliliters;
@@ -746,15 +1219,35 @@ class _ProgressPageState extends State<ProgressPage> {
   Future<void> _editProfile() async {
     final profile = await showDialog<ProfileDetails>(
       context: context,
-      builder: (_) =>
-          _ProfileDialog(initialAge: _ageYears, initialHeight: _heightCm),
+      builder: (_) => _ProfileDialog(
+        initialAge: _ageYears,
+        initialHeight: _heightCm,
+        initialGender: _gender,
+      ),
     );
     if (profile == null) return;
+    final previousGender = _gender;
+    final genderChanged = profile.gender != previousGender;
     setState(() {
       _ageYears = profile.ageYears;
       _heightCm = profile.heightCm;
+      _gender = profile.gender;
     });
     _saveData();
+    if (genderChanged) {
+      try {
+        await widget.onGenderChanged?.call(profile.gender);
+      } catch (error) {
+        if (mounted) {
+          setState(() => _gender = previousGender);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Não foi possível atualizar o gênero: $error'),
+            ),
+          );
+        }
+      }
+    }
   }
 
   Future<void> _showTrainingDialog() async {
@@ -780,6 +1273,27 @@ class _ProgressPageState extends State<ProgressPage> {
       setState(() => _trainingGoals[period.name] = goal);
       _saveData();
     }
+  }
+
+  Future<void> _editDailyGoals() async {
+    final dayGoal = _trainingGoals['day']!;
+    final goals = await showDialog<_DailyGoalsValues>(
+      context: context,
+      builder: (_) => _DailyGoalsDialog(
+        initialWaterMl: _dailyWaterGoalMl,
+        initialWorkouts: dayGoal.sessions,
+        initialMinutes: dayGoal.minutes,
+      ),
+    );
+    if (goals == null) return;
+    setState(() {
+      _waterGoalOverrideMl = goals.waterMl;
+      _trainingGoals['day'] = TrainingGoal(
+        sessions: goals.workouts,
+        minutes: goals.minutes,
+      );
+    });
+    _saveData();
   }
 
   Future<void> _copyHistoryCsv() async {
@@ -897,57 +1411,97 @@ class _ProgressPageState extends State<ProgressPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Meu progresso',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        actions: [
-          IconButton(
-            key: const Key('edit-water-goal'),
-            tooltip: 'Editar meta diária de água',
-            onPressed: _editWaterGoal,
-            icon: const Icon(Icons.tune_rounded),
-          ),
-          IconButton(
-            key: const Key('edit-profile'),
-            tooltip: 'Editar idade e altura',
-            onPressed: _editProfile,
-            icon: const Icon(Icons.account_circle_outlined),
-          ),
-          if (widget.supabaseClient != null)
-            IconButton(
-              key: const Key('sign-out'),
-              tooltip: 'Sair da conta',
-              onPressed: () => widget.supabaseClient!.auth.signOut(),
-              icon: const Icon(Icons.logout_rounded),
+    return FutureBuilder<void>(
+      future: _loadFuture,
+      builder: (context, snapshot) {
+        final loaded =
+            snapshot.connectionState == ConnectionState.done &&
+            !snapshot.hasError;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text(
+              'Meu progresso',
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: FutureBuilder<void>(
-        future: _loadFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return _LoadError(
-              message: snapshot.error.toString(),
-              onRetry: () => setState(() => _loadFuture = _loadData()),
-            );
-          }
-          return _buildDashboard(context);
-        },
-      ),
+            actions: [
+              IconButton(
+                key: const Key('edit-water-goal'),
+                tooltip: 'Editar meta diária de água',
+                onPressed: _editWaterGoal,
+                icon: const Icon(Icons.tune_rounded),
+              ),
+              IconButton(
+                key: const Key('edit-profile'),
+                tooltip: 'Editar perfil',
+                onPressed: _editProfile,
+                icon: const Icon(Icons.account_circle_outlined),
+              ),
+              if (widget.supabaseClient != null)
+                IconButton(
+                  key: const Key('sign-out'),
+                  tooltip: 'Sair da conta',
+                  onPressed: () => widget.supabaseClient!.auth.signOut(),
+                  icon: const Icon(Icons.logout_rounded),
+                )
+              else if (widget.onSignOut != null)
+                IconButton(
+                  key: const Key('sign-out'),
+                  tooltip: 'Sair da conta',
+                  onPressed: widget.onSignOut,
+                  icon: const Icon(Icons.logout_rounded),
+                ),
+              const SizedBox(width: 8),
+            ],
+          ),
+          floatingActionButton: loaded
+              ? SizedBox(
+                  width: 96,
+                  height: 96,
+                  child: FloatingActionButton(
+                    key: const Key('outdoor-activities-button'),
+                    tooltip: 'Atividades ao ar livre',
+                    onPressed: _openOutdoorActivities,
+                    backgroundColor: const Color(0xFF177A5B),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.hiking_rounded, size: 24),
+                        SizedBox(height: 4),
+                        Text(
+                          'Atividades\nao ar livre',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            height: 1.15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : null,
+          body: snapshot.connectionState != ConnectionState.done
+              ? const Center(child: CircularProgressIndicator())
+              : snapshot.hasError
+              ? _LoadError(
+                  message: snapshot.error.toString(),
+                  onRetry: () => setState(() => _loadFuture = _loadData()),
+                )
+              : _buildDashboard(context),
+        );
+      },
     );
   }
 
   Widget _buildDashboard(BuildContext context) {
     final today = DateTime.now();
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 128),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -974,11 +1528,11 @@ class _ProgressPageState extends State<ProgressPage> {
           ),
           const SizedBox(height: 12),
           if (widget.supabaseClient == null)
-            const _ModeNotice(
+            _ModeNotice(
               icon: Icons.phone_android_rounded,
               message:
-                  'Modo local: configure uma conta Supabase para sincronizar '
-                  'seu progresso entre aparelhos.',
+                  'Conta local: ${widget.accountEmail ?? ''} — dados salvos '
+                  'somente neste aparelho.',
             )
           else
             _ModeNotice(
@@ -987,8 +1541,12 @@ class _ProgressPageState extends State<ProgressPage> {
                   'Online: ${widget.supabaseClient!.auth.currentUser!.email}',
             ),
           const SizedBox(height: 12),
-          _buildProfileCard(context),
-          const SizedBox(height: 22),
+          if (!_guideDismissed && !_hasAnyProgress) ...[
+            _buildOnboardingCard(context),
+            const SizedBox(height: 16),
+          ],
+          _buildDailyGoalsCard(context),
+          const SizedBox(height: 16),
           _buildWaterCard(context),
           const SizedBox(height: 16),
           _buildWeightCard(context),
@@ -1002,9 +1560,70 @@ class _ProgressPageState extends State<ProgressPage> {
             ageYears: _ageYears,
             heightCm: _heightCm,
           ),
+          const SizedBox(height: 16),
+          _buildProfileCard(context),
           const SizedBox(height: 24),
           _buildHistorySection(context),
         ],
+      ),
+    );
+  }
+
+  Widget _buildOnboardingCard(BuildContext context) {
+    return Card(
+      key: const Key('onboarding-guide'),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _IconBadge(
+                  icon: Icons.lightbulb_outline_rounded,
+                  color: Color(0xFFB36C28),
+                  background: Color(0xFFFFF2E4),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Comece por aqui',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            const _OnboardingStep(
+              number: '1',
+              text: 'Registre água, peso e treinos nos cards abaixo.',
+            ),
+            const SizedBox(height: 8),
+            const _OnboardingStep(
+              number: '2',
+              text: 'Ajuste suas metas diárias para acompanhar o dia.',
+            ),
+            const SizedBox(height: 8),
+            const _OnboardingStep(
+              number: '3',
+              text:
+                  'Use o quadrado "Atividades ao ar livre" para anotar '
+                  'caminhadas e corridas.',
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const Key('dismiss-guide'),
+                onPressed: _dismissGuide,
+                icon: const Icon(Icons.check_rounded),
+                label: const Text('Entendi, vamos começar'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1031,31 +1650,149 @@ class _ProgressPageState extends State<ProgressPage> {
                 ),
               ],
             ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final metricWidth = (constraints.maxWidth - 12) / 2;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    SizedBox(
+                      width: metricWidth,
+                      child: _ProfileMetric(
+                        label: 'PESO',
+                        value: _currentWeight == null
+                            ? '—'
+                            : '${_formatWeight(_currentWeight!)} kg',
+                      ),
+                    ),
+                    SizedBox(
+                      width: metricWidth,
+                      child: _ProfileMetric(
+                        key: const Key('profile-age'),
+                        label: 'IDADE',
+                        value: _ageYears == null ? '—' : '$_ageYears anos',
+                      ),
+                    ),
+                    SizedBox(
+                      width: metricWidth,
+                      child: _ProfileMetric(
+                        key: const Key('profile-height'),
+                        label: 'ALTURA',
+                        value: _heightCm == null ? '—' : '$_heightCm cm',
+                      ),
+                    ),
+                    SizedBox(
+                      width: metricWidth,
+                      child: _ProfileMetric(
+                        key: const Key('profile-gender'),
+                        label: 'GÊNERO',
+                        value: _gender?.label ?? '—',
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDailyGoalsCard(BuildContext context) {
+    final todayRange = _rangeFor(_HistoryPeriod.day, DateTime.now());
+    final (sessions, minutes) = _trainingTotals(todayRange);
+    final dayGoal = _trainingGoals['day']!;
+    final waterGoal = _dailyWaterGoalMl;
+    final waterDone = _waterToday >= waterGoal;
+    final sessionsDone = sessions >= dayGoal.sessions;
+    final minutesDone = minutes >= dayGoal.minutes;
+    final completedGoals = [
+      waterDone,
+      sessionsDone,
+      minutesDone,
+    ].where((done) => done).length;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Row(
               children: [
+                const _IconBadge(
+                  icon: Icons.flag_rounded,
+                  color: Color(0xFF177A5B),
+                  background: Color(0xFFE8F4EF),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: _ProfileMetric(
-                    label: 'PESO',
-                    value: _currentWeight == null
-                        ? '—'
-                        : '${_formatWeight(_currentWeight!)} kg',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Metas diárias',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        key: const Key('daily-goals-summary'),
+                        completedGoals == 3
+                            ? 'Todas as metas de hoje concluídas!'
+                            : '$completedGoals de 3 metas concluídas hoje',
+                        style: const TextStyle(
+                          color: Color(0xFF718078),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Expanded(
-                  child: _ProfileMetric(
-                    key: const Key('profile-age'),
-                    label: 'IDADE',
-                    value: _ageYears == null ? '—' : '$_ageYears anos',
-                  ),
-                ),
-                Expanded(
-                  child: _ProfileMetric(
-                    key: const Key('profile-height'),
-                    label: 'ALTURA',
-                    value: _heightCm == null ? '—' : '$_heightCm cm',
-                  ),
+                TextButton.icon(
+                  key: const Key('edit-daily-goals'),
+                  onPressed: _editDailyGoals,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Editar'),
                 ),
               ],
+            ),
+            const SizedBox(height: 18),
+            _DailyGoalProgress(
+              label: 'Água',
+              valueKey: const Key('daily-water-goal-progress'),
+              valueText: '$_waterToday de $waterGoal ml',
+              hint: waterDone
+                  ? 'Meta de água concluída'
+                  : 'Faltam ${waterGoal - _waterToday} ml',
+              progress: (_waterToday / waterGoal).clamp(0.0, 1.0),
+              done: waterDone,
+            ),
+            const SizedBox(height: 14),
+            _DailyGoalProgress(
+              label: 'Treinos',
+              valueKey: const Key('daily-workouts-goal-progress'),
+              valueText:
+                  '$sessions de ${dayGoal.sessions} '
+                  '${dayGoal.sessions == 1 ? 'treino' : 'treinos'}',
+              hint: sessionsDone
+                  ? 'Meta de treinos concluída'
+                  : 'Faltam ${dayGoal.sessions - sessions} '
+                        '${dayGoal.sessions - sessions == 1 ? 'treino' : 'treinos'}',
+              progress: (sessions / dayGoal.sessions).clamp(0.0, 1.0),
+              done: sessionsDone,
+            ),
+            const SizedBox(height: 14),
+            _DailyGoalProgress(
+              label: 'Minutos de treino',
+              valueKey: const Key('daily-minutes-goal-progress'),
+              valueText: '$minutes de ${dayGoal.minutes} min',
+              hint: minutesDone
+                  ? 'Meta de minutos concluída'
+                  : 'Faltam ${dayGoal.minutes - minutes} min',
+              progress: (minutes / dayGoal.minutes).clamp(0.0, 1.0),
+              done: minutesDone,
             ),
           ],
         ),
@@ -1100,10 +1837,11 @@ class _ProgressPageState extends State<ProgressPage> {
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Editar meta',
+                TextButton.icon(
+                  key: const Key('edit-water-goal-card'),
                   onPressed: _editWaterGoal,
-                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Editar meta'),
                 ),
               ],
             ),
@@ -1328,11 +2066,11 @@ class _ProgressPageState extends State<ProgressPage> {
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
-                IconButton(
+                TextButton.icon(
                   key: const Key('edit-training-goal'),
-                  tooltip: 'Editar metas de treino',
                   onPressed: _editTrainingGoal,
-                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Editar metas'),
                 ),
               ],
             ),
@@ -1512,6 +2250,658 @@ class _ProgressPageState extends State<ProgressPage> {
   }
 }
 
+enum OutdoorActivityType {
+  walk('walk', 'Caminhada'),
+  run('run', 'Corrida');
+
+  const OutdoorActivityType(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static OutdoorActivityType? fromValue(String? value) {
+    for (final type in OutdoorActivityType.values) {
+      if (type.value == value) return type;
+    }
+    return null;
+  }
+}
+
+class OutdoorActivityEntry {
+  const OutdoorActivityEntry({
+    required this.date,
+    required this.type,
+    required this.km,
+    required this.minutes,
+  });
+
+  final DateTime date;
+  final OutdoorActivityType type;
+  final double km;
+  final int minutes;
+}
+
+class _OutdoorActivitiesPage extends StatefulWidget {
+  const _OutdoorActivitiesPage({
+    required this.initialRunningCapacityKm,
+    required this.initialDailyGoalKm,
+    required this.weightChangeKg,
+    required this.initialActivities,
+    required this.onRunningCapacityChanged,
+    required this.onDailyGoalChanged,
+    required this.onActivityAdded,
+  });
+
+  final double? initialRunningCapacityKm;
+  final double initialDailyGoalKm;
+  final double? weightChangeKg;
+  final List<OutdoorActivityEntry> initialActivities;
+  final ValueChanged<double> onRunningCapacityChanged;
+  final ValueChanged<double> onDailyGoalChanged;
+  final ValueChanged<OutdoorActivityEntry> onActivityAdded;
+
+  @override
+  State<_OutdoorActivitiesPage> createState() => _OutdoorActivitiesPageState();
+}
+
+class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
+  double? _runningCapacityKm;
+  late double _dailyGoalKm;
+  late final List<OutdoorActivityEntry> _activities;
+
+  @override
+  void initState() {
+    super.initState();
+    _runningCapacityKm = widget.initialRunningCapacityKm;
+    _dailyGoalKm = widget.initialDailyGoalKm;
+    _activities = List<OutdoorActivityEntry>.of(widget.initialActivities);
+  }
+
+  double get _todayKm {
+    final today = _dateKey(DateTime.now());
+    return _activities
+        .where((entry) => _dateKey(entry.date) == today)
+        .fold(0.0, (total, entry) => total + entry.km);
+  }
+
+  double _kmFor(OutdoorActivityType type) => _activities
+      .where((entry) => entry.type == type)
+      .fold(0.0, (total, entry) => total + entry.km);
+
+  int _minutesFor(OutdoorActivityType type) => _activities
+      .where((entry) => entry.type == type)
+      .fold(0, (total, entry) => total + entry.minutes);
+
+  Future<void> _editRunningCapacity() async {
+    final value = await showDialog<double>(
+      context: context,
+      builder: (_) => _OutdoorNumberDialog(
+        title: 'Quantos km você pode correr',
+        label: 'Distância que consegue correr',
+        initialValue: _runningCapacityKm,
+        fieldKey: const Key('running-capacity-field'),
+        saveLabel: 'Salvar capacidade',
+      ),
+    );
+    if (value == null) return;
+    setState(() => _runningCapacityKm = value);
+    widget.onRunningCapacityChanged(value);
+  }
+
+  Future<void> _editDailyGoal() async {
+    final value = await showDialog<double>(
+      context: context,
+      builder: (_) => _OutdoorNumberDialog(
+        title: 'Meta diária ao ar livre',
+        label: 'Distância por dia',
+        initialValue: _dailyGoalKm,
+        fieldKey: const Key('outdoor-daily-goal-field'),
+        saveLabel: 'Salvar meta',
+      ),
+    );
+    if (value == null) return;
+    setState(() => _dailyGoalKm = value);
+    widget.onDailyGoalChanged(value);
+  }
+
+  Future<void> _logActivity(OutdoorActivityType type) async {
+    final entry = await showDialog<OutdoorActivityEntry>(
+      context: context,
+      builder: (_) => _OutdoorActivityDialog(type: type),
+    );
+    if (entry == null) return;
+    setState(() => _activities.add(entry));
+    widget.onActivityAdded(entry);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final todayKm = _todayKm;
+    final progress = (todayKm / _dailyGoalKm).clamp(0.0, 1.0);
+    final goalReached = todayKm >= _dailyGoalKm;
+    final change = widget.weightChangeKg;
+    final String weightTitle;
+    final String weightValue;
+    if (change == null) {
+      weightTitle = 'Registre duas pesagens no painel para calcular';
+      weightValue = '—';
+    } else if (change > 0) {
+      weightTitle = 'Você perdeu';
+      weightValue = '${_formatKm(change)} kg';
+    } else if (change < 0) {
+      weightTitle = 'Você ganhou';
+      weightValue = '${_formatKm(change.abs())} kg';
+    } else {
+      weightTitle = 'Sem variação';
+      weightValue = '0,0 kg';
+    }
+    final recentActivities = List<OutdoorActivityEntry>.of(_activities)
+      ..sort((a, b) => b.date.compareTo(a.date));
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'Atividades ao ar livre',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildRunningCapacityCard(context),
+            const SizedBox(height: 16),
+            _buildWeightLostCard(context, weightTitle, weightValue),
+            const SizedBox(height: 16),
+            _buildDailyGoalCard(context, todayKm, progress, goalReached),
+            const SizedBox(height: 16),
+            _buildActivitiesCard(context, recentActivities),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRunningCapacityCard(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _IconBadge(
+                  icon: Icons.directions_run_rounded,
+                  color: Color(0xFFB36C28),
+                  background: Color(0xFFFFF2E4),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Quantos km você pode correr',
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton.icon(
+                  key: const Key('edit-running-capacity'),
+                  onPressed: _editRunningCapacity,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Editar'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _runningCapacityKm == null
+                  ? '— km'
+                  : '${_formatKm(_runningCapacityKm!)} km',
+              key: const Key('outdoor-running-capacity'),
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                color: const Color(0xFF19352B),
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWeightLostCard(
+    BuildContext context,
+    String weightTitle,
+    String weightValue,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _IconBadge(
+                  icon: Icons.monitor_weight_outlined,
+                  color: Color(0xFF8A5BA6),
+                  background: Color(0xFFF3ECF7),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Peso perdido',
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              weightTitle,
+              style: const TextStyle(color: Color(0xFF718078)),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              weightValue,
+              key: const Key('outdoor-weight-lost'),
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                color: const Color(0xFF19352B),
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDailyGoalCard(
+    BuildContext context,
+    double todayKm,
+    double progress,
+    bool goalReached,
+  ) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _IconBadge(
+                  icon: Icons.flag_rounded,
+                  color: Color(0xFF177A5B),
+                  background: Color(0xFFE8F4EF),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Meta diária',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      Text(
+                        'Meta: ${_formatKm(_dailyGoalKm)} km',
+                        key: const Key('outdoor-daily-goal'),
+                        style: const TextStyle(color: Color(0xFF718078)),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton.icon(
+                  key: const Key('edit-outdoor-daily-goal'),
+                  onPressed: _editDailyGoal,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Editar'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Hoje: ${_formatKm(todayKm)} de ${_formatKm(_dailyGoalKm)} km',
+              key: const Key('outdoor-today-km'),
+              style: const TextStyle(
+                color: Color(0xFF19352B),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 10,
+                backgroundColor: const Color(0xFFEAF0EC),
+                color: const Color(0xFF259B79),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              goalReached
+                  ? 'Meta diária alcançada. Muito bem!'
+                  : 'Faltam ${_formatKm(_dailyGoalKm - todayKm)} km para sua meta',
+              style: const TextStyle(color: Color(0xFF718078)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActivitiesCard(
+    BuildContext context,
+    List<OutdoorActivityEntry> recentActivities,
+  ) {
+    final walkKm = _kmFor(OutdoorActivityType.walk);
+    final walkMinutes = _minutesFor(OutdoorActivityType.walk);
+    final runKm = _kmFor(OutdoorActivityType.run);
+    final runMinutes = _minutesFor(OutdoorActivityType.run);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _IconBadge(
+                  icon: Icons.hiking_rounded,
+                  color: Color(0xFF177A5B),
+                  background: Color(0xFFE8F4EF),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Caminhada e corrida',
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const Key('log-walk'),
+                    onPressed: () =>
+                        _logActivity(OutdoorActivityType.walk),
+                    icon: const Icon(Icons.directions_walk_rounded),
+                    label: const Text('Caminhada'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    key: const Key('log-run'),
+                    onPressed: () => _logActivity(OutdoorActivityType.run),
+                    icon: const Icon(Icons.directions_run_rounded),
+                    label: const Text('Corrida'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Caminhada: ${_formatKm(walkKm)} km • $walkMinutes min',
+              key: const Key('outdoor-walk-total'),
+              style: const TextStyle(color: Color(0xFF52665C)),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Corrida: ${_formatKm(runKm)} km • $runMinutes min',
+              key: const Key('outdoor-run-total'),
+              style: const TextStyle(color: Color(0xFF52665C)),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Últimas atividades',
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            if (recentActivities.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  'Nenhuma caminhada ou corrida registrada ainda.',
+                  style: TextStyle(color: Color(0xFF718078)),
+                ),
+              )
+            else
+              ...recentActivities.take(10).map(
+                (entry) => ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    entry.type == OutdoorActivityType.walk
+                        ? Icons.directions_walk_rounded
+                        : Icons.directions_run_rounded,
+                    color: const Color(0xFF177A5B),
+                  ),
+                  title: Text(
+                    '${entry.type.label} • ${_formatKm(entry.km)} km',
+                  ),
+                  subtitle: Text(
+                    '${entry.minutes} min • ${_shortDate(entry.date)}',
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OutdoorNumberDialog extends StatefulWidget {
+  const _OutdoorNumberDialog({
+    required this.title,
+    required this.label,
+    required this.initialValue,
+    required this.fieldKey,
+    required this.saveLabel,
+  });
+
+  final String title;
+  final String label;
+  final double? initialValue;
+  final Key fieldKey;
+  final String saveLabel;
+
+  @override
+  State<_OutdoorNumberDialog> createState() => _OutdoorNumberDialogState();
+}
+
+class _OutdoorNumberDialogState extends State<_OutdoorNumberDialog> {
+  late final TextEditingController _controller;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.initialValue == null ? '' : _formatKm(widget.initialValue!),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: widget.fieldKey,
+              controller: _controller,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: widget.label,
+                suffixText: 'km',
+              ),
+            ),
+            if (_errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final value = double.tryParse(
+              _controller.text.trim().replaceAll(',', '.'),
+            );
+            if (value == null || value <= 0 || value > 1000) {
+              setState(() {
+                _errorMessage =
+                    'Digite uma distância maior que zero e de até 1.000 km.';
+              });
+              return;
+            }
+            Navigator.pop(context, value);
+          },
+          child: Text(widget.saveLabel),
+        ),
+      ],
+    );
+  }
+}
+
+class _OutdoorActivityDialog extends StatefulWidget {
+  const _OutdoorActivityDialog({required this.type});
+
+  final OutdoorActivityType type;
+
+  @override
+  State<_OutdoorActivityDialog> createState() => _OutdoorActivityDialogState();
+}
+
+class _OutdoorActivityDialogState extends State<_OutdoorActivityDialog> {
+  final _distanceController = TextEditingController();
+  final _minutesController = TextEditingController();
+  String? _errorMessage;
+
+  @override
+  void dispose() {
+    _distanceController.dispose();
+    _minutesController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Registrar ${widget.type.label.toLowerCase()}'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const Key('outdoor-distance-field'),
+              controller: _distanceController,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Distância percorrida',
+                suffixText: 'km',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('outdoor-minutes-field'),
+              controller: _minutesController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Duração',
+                suffixText: 'min',
+              ),
+            ),
+            if (_errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final km = double.tryParse(
+              _distanceController.text.trim().replaceAll(',', '.'),
+            );
+            final minutes = int.tryParse(_minutesController.text.trim());
+            if (km == null ||
+                km <= 0 ||
+                km > 1000 ||
+                minutes == null ||
+                minutes <= 0 ||
+                minutes > 1440) {
+              setState(() {
+                _errorMessage =
+                    'Informe uma distância maior que zero (até 1.000 km) e '
+                    'uma duração de 1 a 1.440 min.';
+              });
+              return;
+            }
+            Navigator.pop(
+              context,
+              OutdoorActivityEntry(
+                date: DateTime.now(),
+                type: widget.type,
+                km: km,
+                minutes: minutes,
+              ),
+            );
+          },
+          child: const Text('Salvar atividade'),
+        ),
+      ],
+    );
+  }
+}
+
 class WeightEntry {
   const WeightEntry({required this.date, required this.kg});
 
@@ -1527,10 +2917,15 @@ class TrainingEntry {
 }
 
 class ProfileDetails {
-  const ProfileDetails({required this.ageYears, required this.heightCm});
+  const ProfileDetails({
+    required this.ageYears,
+    required this.heightCm,
+    required this.gender,
+  });
 
   final int? ageYears;
   final int? heightCm;
+  final AccountGender gender;
 }
 
 class TrainingGoal {
@@ -2101,6 +3496,233 @@ class _WorkoutTimerCardState extends State<_WorkoutTimerCard>
   }
 }
 
+class _DailyGoalsValues {
+  const _DailyGoalsValues({
+    required this.waterMl,
+    required this.workouts,
+    required this.minutes,
+  });
+
+  final int waterMl;
+  final int workouts;
+  final int minutes;
+}
+
+class _DailyGoalProgress extends StatelessWidget {
+  const _DailyGoalProgress({
+    required this.label,
+    required this.valueText,
+    required this.valueKey,
+    required this.hint,
+    required this.progress,
+    required this.done,
+  });
+
+  final String label;
+  final String valueText;
+  final Key valueKey;
+  final String hint;
+  final double progress;
+  final bool done;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              done
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              size: 18,
+              color: done
+                  ? const Color(0xFF177A5B)
+                  : const Color(0xFF9AA8A1),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: Color(0xFF52665C),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              valueText,
+              key: valueKey,
+              style: TextStyle(
+                color: done
+                    ? const Color(0xFF177A5B)
+                    : const Color(0xFF19352B),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 7),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 8,
+            backgroundColor: const Color(0xFFEAF0EC),
+            color: done
+                ? const Color(0xFF177A5B)
+                : const Color(0xFF259B79),
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          hint,
+          style: TextStyle(
+            color: done
+                ? const Color(0xFF177A5B)
+                : const Color(0xFF718078),
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DailyGoalsDialog extends StatefulWidget {
+  const _DailyGoalsDialog({
+    required this.initialWaterMl,
+    required this.initialWorkouts,
+    required this.initialMinutes,
+  });
+
+  final int initialWaterMl;
+  final int initialWorkouts;
+  final int initialMinutes;
+
+  @override
+  State<_DailyGoalsDialog> createState() => _DailyGoalsDialogState();
+}
+
+class _DailyGoalsDialogState extends State<_DailyGoalsDialog> {
+  late final TextEditingController _waterController;
+  late final TextEditingController _workoutsController;
+  late final TextEditingController _minutesController;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _waterController = TextEditingController(text: '${widget.initialWaterMl}');
+    _workoutsController = TextEditingController(
+      text: '${widget.initialWorkouts}',
+    );
+    _minutesController = TextEditingController(
+      text: '${widget.initialMinutes}',
+    );
+  }
+
+  @override
+  void dispose() {
+    _waterController.dispose();
+    _workoutsController.dispose();
+    _minutesController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Metas diárias'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const Key('daily-water-goal-field'),
+              controller: _waterController,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Água por dia',
+                suffixText: 'ml',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('daily-workout-goal-field'),
+              controller: _workoutsController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Treinos por dia',
+                suffixText: 'treinos',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('daily-minute-goal-field'),
+              controller: _minutesController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Minutos de treino por dia',
+                suffixText: 'min',
+              ),
+            ),
+            if (_errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final water = int.tryParse(_waterController.text.trim());
+            final workouts = int.tryParse(_workoutsController.text.trim());
+            final minutes = int.tryParse(_minutesController.text.trim());
+            if (water == null ||
+                water <= 0 ||
+                water > 10000 ||
+                workouts == null ||
+                workouts <= 0 ||
+                workouts > 100 ||
+                minutes == null ||
+                minutes <= 0 ||
+                minutes > 1440) {
+              setState(() {
+                _errorMessage =
+                    'Informe água (1 a 10.000 ml), treinos (1 a 100) e '
+                    'minutos (1 a 1.440) por dia.';
+              });
+              return;
+            }
+            Navigator.pop(
+              context,
+              _DailyGoalsValues(
+                waterMl: water,
+                workouts: workouts,
+                minutes: minutes,
+              ),
+            );
+          },
+          child: const Text('Salvar metas diárias'),
+        ),
+      ],
+    );
+  }
+}
+
 class _GoalProgress extends StatelessWidget {
   const _GoalProgress({
     required this.label,
@@ -2477,10 +4099,15 @@ class _WeightDialogState extends State<_WeightDialog> {
 }
 
 class _ProfileDialog extends StatefulWidget {
-  const _ProfileDialog({required this.initialAge, required this.initialHeight});
+  const _ProfileDialog({
+    required this.initialAge,
+    required this.initialHeight,
+    required this.initialGender,
+  });
 
   final int? initialAge;
   final int? initialHeight;
+  final AccountGender? initialGender;
 
   @override
   State<_ProfileDialog> createState() => _ProfileDialogState();
@@ -2489,6 +4116,7 @@ class _ProfileDialog extends StatefulWidget {
 class _ProfileDialogState extends State<_ProfileDialog> {
   late final TextEditingController _ageController;
   late final TextEditingController _heightController;
+  AccountGender? _gender;
   String? _errorMessage;
 
   @override
@@ -2500,6 +4128,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
     _heightController = TextEditingController(
       text: widget.initialHeight?.toString() ?? '',
     );
+    _gender = widget.initialGender;
   }
 
   @override
@@ -2513,11 +4142,12 @@ class _ProfileDialogState extends State<_ProfileDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Seu perfil'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            key: const Key('profile-age-field'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const Key('profile-age-field'),
             controller: _ageController,
             autofocus: true,
             keyboardType: TextInputType.number,
@@ -2535,6 +4165,22 @@ class _ProfileDialogState extends State<_ProfileDialog> {
               suffixText: 'cm',
             ),
           ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<AccountGender>(
+            key: const Key('profile-gender-field'),
+            initialValue: _gender,
+            decoration: const InputDecoration(labelText: 'Gênero'),
+            items: [
+              for (final gender in AccountGender.values)
+                DropdownMenuItem(value: gender, child: Text(gender.label)),
+            ],
+            onChanged: (value) {
+              setState(() {
+                _gender = value;
+                _errorMessage = null;
+              });
+            },
+          ),
           if (_errorMessage != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -2543,7 +4189,8 @@ class _ProfileDialogState extends State<_ProfileDialog> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-        ],
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -2564,9 +4211,18 @@ class _ProfileDialogState extends State<_ProfileDialog> {
               });
               return;
             }
+            final gender = _gender;
+            if (gender == null) {
+              setState(() => _errorMessage = 'Selecione seu gênero.');
+              return;
+            }
             Navigator.pop(
               context,
-              ProfileDetails(ageYears: age, heightCm: height),
+              ProfileDetails(
+                ageYears: age,
+                heightCm: height,
+                gender: gender,
+              ),
             );
           },
           child: const Text('Salvar perfil'),
@@ -2602,6 +4258,46 @@ class _ProfileMetric extends StatelessWidget {
           style: const TextStyle(
             color: Color(0xFF19352B),
             fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OnboardingStep extends StatelessWidget {
+  const _OnboardingStep({required this.number, required this.text});
+
+  final String number;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          alignment: Alignment.center,
+          decoration: const BoxDecoration(
+            color: Color(0xFFE8F4EF),
+            shape: BoxShape.circle,
+          ),
+          child: Text(
+            number,
+            style: const TextStyle(
+              color: Color(0xFF177A5B),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(color: Color(0xFF52665C), height: 1.3),
           ),
         ),
       ],
@@ -2712,6 +4408,9 @@ String _shortDate(DateTime date) {
 
 String _formatWeight(double kilograms) =>
     kilograms.toStringAsFixed(1).replaceAll('.', ',');
+
+String _formatKm(double kilometers) =>
+    kilometers.toStringAsFixed(1).replaceAll('.', ',');
 
 String _formatDuration(Duration duration) {
   final totalSeconds = duration.inSeconds;

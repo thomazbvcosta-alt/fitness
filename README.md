@@ -1,9 +1,19 @@
 # Meu progresso
 
 App Flutter multiplataforma para acompanhar água, peso e treinos, configurar
-metas diárias/semanais/mensais e copiar o histórico como CSV. Com o Supabase
-configurado, uma conta sincroniza o progresso entre dispositivos. Sem essa
-configuração, o app continua funcionando com dados locais. Também inclui um
+metas diárias/semanais/mensais e copiar o histórico como CSV. O card **Metas
+diárias** reúne as metas de hoje — água (ml), treinos (sessões) e minutos de
+treino — com barras de progresso e um atalho para editar as três de uma vez
+(ex.: 500 ml de água e 3 treinos por dia). No canto inferior direito há um
+quadrado clicável **Atividades ao ar livre** que abre uma tela com quantos km
+você consegue correr (editável), quantos kg você já perdeu, a meta diária de
+distância (em km, editável) e o registro de caminhadas e corridas com
+distância e duração. O app exige uma
+conta: para criar uma, informe e-mail, senha (mínimo de 6 caracteres) e gênero
+(Masculino, Feminino ou Outro). Com o Supabase configurado, a conta sincroniza
+o progresso entre dispositivos. Sem essa configuração, as contas ficam salvas
+somente neste aparelho e cada uma tem seu próprio progresso local. O gênero
+também aparece no perfil e pode ser alterado por lá. Também inclui um
 cronômetro regressivo de treino; ao zerar, mostra a duração, a meta e o consumo
 de água, peso, idade e altura, além de tocar um alerta e solicitar vibração.
 Em Android, iOS e macOS, o cronômetro agenda uma notificação do sistema para
@@ -23,6 +33,11 @@ recomendação médica individual.
 flutter run -d chrome
 ```
 
+Ao abrir, crie uma conta com e-mail, senha e gênero ou entre com uma conta já
+criada neste aparelho. As contas locais e o progresso de cada uma ficam apenas
+neste dispositivo; a senha é guardada como hash com sal, não em texto puro.
+Para usar a mesma conta em outros aparelhos, configure o Supabase abaixo.
+
 ### Sincronização online
 
 1. Crie um projeto no [Supabase](https://supabase.com/).
@@ -38,9 +53,10 @@ flutter run -d chrome
 flutter run -d chrome --dart-define-from-file=supabase-config.json
 ```
 
-Crie uma conta no app e use o mesmo e-mail e senha nos outros aparelhos. O
-Supabase mantém os dados sincronizados. Se este aparelho já tiver progresso
-local, o app perguntará antes de importá-lo para a conta.
+Crie uma conta no app informando e-mail, senha e gênero e use o mesmo e-mail e
+senha nos outros aparelhos. O gênero fica salvo nos metadados da conta no
+Supabase. O Supabase mantém os dados sincronizados. Se este aparelho já tiver
+progresso local, o app perguntará antes de importá-lo para a conta.
 
 O Supabase Flutter também oferece suporte a Android, iOS, macOS, Windows, Linux
 e Web. Para executar em outro dispositivo, use o identificador correspondente
