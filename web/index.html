@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
 <head>
   <!--
     If you are serving your web app in a path other than the root, change the
@@ -18,33 +18,191 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Acompanhe seus treinos, peso e consumo diário de água.">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fitness — Meu Progresso | Treinos em Casa, Corrida, Caminhada, Dieta e Água</title>
+  <meta name="description" content="App de fitness gratuito para treinos em casa e na academia: abdominais, corrida, caminhada e bicicleta com GPS, dieta com frutas, controle de água, peso e planilha de treinos.">
+  <meta name="keywords" content="fitness, app de fitness, aplicativo de fitness, treino, treinos, treino em casa, exercícios em casa, atividades em casa, abdominais, academia, corrida, caminhada, bicicleta, GPS, dieta, nutrição, frutas, hidratação, água, perda de peso, emagrecimento, ganho de massa muscular, saúde, bem-estar, planilha de treinos, Meu Progresso">
+  <meta name="author" content="Thomaz Bevilaqua">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
   <meta name="theme-color" content="#177A5B">
-
-  <!--
-    Uncomment the tag below to lay the app out underneath the parts of the
-    screen that the device obstructs, such as a display cutout, the rounded
-    corners of the screen, or a home indicator.
-
-    Without it, the browser keeps the app clear of them, and `SafeArea` and
-    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
-    screen, and it is up to the app to keep its own content out of the way,
-    which is what `SafeArea` is for.
-  -->
-  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
-
-  <!-- iOS meta tags & icons -->
+  <meta name="application-name" content="Fitness — Meu Progresso">
+  <meta name="apple-mobile-web-app-title" content="Fitness">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="Fitness">
+  <link rel="canonical" href="https://thomazbvcosta-alt.github.io/fitness/">
+  <link rel="sitemap" type="application/xml" href="sitemap.xml">
+
+  <!-- Open Graph / redes sociais -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Fitness — Meu Progresso">
+  <meta property="og:title" content="Fitness — Meu Progresso | Treinos, Dieta e Saúde">
+  <meta property="og:description" content="Acompanhe treinos em casa e na academia, corrida, caminhada, bicicleta com GPS, água, peso, dieta com frutas e sua planilha de treinos.">
+  <meta property="og:url" content="https://thomazbvcosta-alt.github.io/fitness/">
+  <meta property="og:image" content="https://thomazbvcosta-alt.github.io/fitness/icons/Icon-512.png">
+  <meta property="og:image:alt" content="Ícone do app Fitness — Meu Progresso">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Fitness — Meu Progresso | Treinos, Dieta e Saúde">
+  <meta name="twitter:description" content="App de fitness gratuito para treinos em casa, academia, corrida, caminhada, bicicleta, dieta com frutas e controle de água e peso.">
+  <meta name="twitter:image" content="https://thomazbvcosta-alt.github.io/fitness/icons/Icon-512.png">
+
+  <!-- Ícones -->
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>Fitness | Acompanhe sua evolução</title>
+  <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
+
+  <!-- Dados estruturados para mecanismos de busca -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://thomazbvcosta-alt.github.io/fitness/#website",
+        "url": "https://thomazbvcosta-alt.github.io/fitness/",
+        "name": "Fitness — Meu Progresso",
+        "alternateName": ["Fitness", "Meu Progresso Fitness", "App Fitness Meu Progresso"],
+        "description": "App de fitness gratuito para treinos em casa e na academia, corrida, caminhada, bicicleta com GPS, dieta com frutas, controle de água, peso e planilha de treinos.",
+        "inLanguage": "pt-BR"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://thomazbvcosta-alt.github.io/fitness/#app",
+        "name": "Fitness — Meu Progresso",
+        "alternateName": "Fitness",
+        "applicationCategory": "HealthApplication",
+        "applicationSubCategory": "Fitness",
+        "operatingSystem": "Web, Android",
+        "url": "https://thomazbvcosta-alt.github.io/fitness/",
+        "downloadUrl": "https://thomazbvcosta-alt.github.io/fitness/download/fitness.apk",
+        "inLanguage": "pt-BR",
+        "description": "Aplicativo de fitness para registrar treinos, atividades em casa com abdominais, corrida e caminhada com GPS, bicicleta, dieta com frutas, hidratação, peso e metas diárias.",
+        "featureList": [
+          "Treinos em casa com abdominais e tempo editável",
+          "Corrida e caminhada com GPS e mapa do percurso",
+          "Bicicleta gratuita com GPS e distância automática",
+          "Nutrição e dieta com escolha de frutas",
+          "Metas diárias de água, treinos e minutos",
+          "Registro de peso e planilha de treinos por dia, semana e mês",
+          "Atividades ao ar livre com histórico e mapa"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "BRL",
+          "description": "Uso gratuito para água, peso, treinos, corrida, caminhada e bicicleta. Plano 3 (Atividades em Casa) opcional por R$ 0,50 a cada 6 meses."
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://thomazbvcosta-alt.github.io/fitness/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "O que é o Fitness — Meu Progresso?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "É um app de fitness em português para acompanhar treinos, atividades em casa, corrida, caminhada, bicicleta com GPS, consumo de água, peso, metas diárias e uma dieta com escolha de frutas."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "O aplicativo de fitness é gratuito?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sim. Você pode usar gratuitamente para registrar água, peso, treinos, caminhada, corrida e bicicleta. O Plano 3 (Atividades em Casa) é opcional e custa R$ 0,50 por 6 meses."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Como fazer exercícios em casa pelo app?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Com o Plano 3 ativado, aparece o quadrado Atividades em casa na tela principal. Nele você edita o tempo do treino de abdominais, registra corrida ou caminhada com GPS e escolhe frutas na aba Nutrição para começar o treino ou a dieta."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Como funciona o GPS para corrida, caminhada e bicicleta?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ao iniciar a atividade, o app usa a localização do aparelho ou do navegador para calcular a distância automaticamente, permite pausar e retomar e, ao finalizar, mostra um mapa com o percurso exato, o início e o fim, salvando a rota para consulta."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #F7F8F4;
+    }
+    #seo-content {
+      position: fixed;
+      inset: 0;
+      overflow: auto;
+      box-sizing: border-box;
+      padding: 28px 20px 48px;
+      background: #F7F8F4;
+      color: #19352B;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      line-height: 1.5;
+      z-index: 0;
+    }
+    #seo-content .wrap {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    #seo-content .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    #seo-content .brand img {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+    }
+    #seo-content h1 {
+      font-size: 1.9rem;
+      line-height: 1.2;
+      margin: 0 0 12px;
+      color: #19352B;
+    }
+    #seo-content h2 {
+      font-size: 1.25rem;
+      margin: 26px 0 8px;
+      color: #177A5B;
+    }
+    #seo-content p, #seo-content li {
+      color: #3E554A;
+      font-size: 1rem;
+    }
+    #seo-content ul {
+      padding-left: 22px;
+    }
+    #seo-content .cta {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: #177A5B;
+      color: #fff;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    #seo-content .meta {
+      color: #718078;
+      font-size: 0.9rem;
+      margin-top: 24px;
+    }
+  </style>
+
   <script>
     window.__fitnessIsStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
@@ -72,10 +230,89 @@
   </script>
 </head>
 <body>
+  <main id="seo-content" aria-label="Fitness — Meu Progresso">
+    <div class="wrap">
+      <div class="brand">
+        <img src="icons/Icon-192.png" alt="Fitness — Meu Progresso">
+        <strong>Fitness — Meu Progresso</strong>
+      </div>
+      <h1>Fitness: treinos em casa, academia, corrida, caminhada, bicicleta e dieta</h1>
+      <p>
+        O <strong>Fitness — Meu Progresso</strong> é um aplicativo de fitness
+        gratuito em português para quem quer cuidar da saúde, emagrecer, ganhar
+        massa muscular e manter uma rotina de treinos. Registre seus treinos na
+        academia ou em casa, acompanhe a hidratação, o peso e as metas diárias,
+        faça caminhadas, corridas e pedaladas com GPS e monte sua dieta com
+        frutas.
+      </p>
+      <a class="cta" href="./">Abrir o app de fitness</a>
+
+      <h2>O que você encontra no app Fitness</h2>
+      <ul>
+        <li><strong>Treinos e academia:</strong> registre treinos, minutos e acompanhe a planilha de treinos por dia, semana e mês.</li>
+        <li><strong>Atividades em casa:</strong> abdominais com tempo de treino editável, além de corrida e caminhada.</li>
+        <li><strong>Corrida, caminhada e bicicleta:</strong> use o GPS para calcular a distância automática, pausar, retomar e ver o mapa do percurso com início e fim.</li>
+        <li><strong>Dieta e nutrição:</strong> escolha frutas para começar o treino ou a dieta na aba Nutrição.</li>
+        <li><strong>Hidratação e peso:</strong> controle a água consumida por dia, registre seu peso e veja sua evolução.</li>
+        <li><strong>Metas diárias:</strong> configure metas de água, treinos e minutos e acompanhe o seu progresso.</li>
+      </ul>
+
+      <h2>Exercícios em casa, na academia e ao ar livre</h2>
+      <p>
+        Seja para fazer exercícios em casa, treinar na academia ou praticar
+        atividades ao ar livre, o Fitness reúne tudo em um só lugar. O modo
+        bicicleta é gratuito e usa o GPS normalmente. Com o Plano 3
+        (Atividades em Casa) por R$ 0,50 a cada 6 meses, você libera o quadrado
+        de atividades em casa com abdominais, corrida, caminhada e a aba de
+        nutrição para escolher frutas.
+      </p>
+
+      <h2>Dieta com frutas e acompanhamento de saúde</h2>
+      <p>
+        Uma rotina fitness saudável combina treino, alimentação e hidratação.
+        Por isso o aplicativo permite escolher as frutas que você usa para
+        começar o treino ou a dieta, controlar o consumo diário de água e
+        acompanhar o peso ao longo do tempo.
+      </p>
+
+      <h2>Perguntas frequentes</h2>
+      <h3>O app de fitness é gratuito?</h3>
+      <p>
+        Sim. Água, peso, treinos, corrida, caminhada e bicicleta podem ser
+        usados gratuitamente. O Plano 3 (Atividades em Casa) é opcional e custa
+        R$ 0,50 por 6 meses.
+      </p>
+      <h3>Funciona no celular e no navegador?</h3>
+      <p>
+        Sim. Você pode abrir o Fitness em qualquer navegador de celular ou
+        computador e também baixar o aplicativo Android (APK).
+      </p>
+      <h3>Como registrar corrida, caminhada ou bicicleta com GPS?</h3>
+      <p>
+        Toque em Atividades ao ar livre, escolha o tipo de atividade, inicie e
+        permita o acesso à localização. O app calcula a distância e mostra o
+        mapa do percurso ao finalizar.
+      </p>
+
+      <a class="cta" href="download/fitness.apk">Baixar app Android (APK)</a>
+      <p class="meta">
+        Fitness — Meu Progresso • Treinos, exercícios em casa, corrida,
+        caminhada, bicicleta, dieta, nutrição, água e peso.
+      </p>
+    </div>
+  </main>
+
+  <noscript>
+    <p>
+      Ative o JavaScript para usar o app Fitness — Meu Progresso ou
+      <a href="download/fitness.apk">baixe o APK para Android</a>.
+    </p>
+  </noscript>
+
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+    or to give the user feedback during initialization.
 
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization

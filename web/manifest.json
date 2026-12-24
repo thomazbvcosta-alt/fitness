@@ -1,11 +1,11 @@
 {
-    "name": "Fitness - Acompanhe sua evolução",
+    "name": "Fitness — Meu Progresso: Treinos e Dieta",
     "short_name": "Fitness",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F7F8F4",
     "theme_color": "#177A5B",
-    "description": "Acompanhe seus treinos, peso e consumo diário de água.",
+    "description": "App de fitness gratuito para treinos em casa e na academia, corrida, caminhada, bicicleta com GPS, dieta com frutas, água, peso e metas diárias.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -57,7 +57,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Meu progresso',
+      title: 'Fitness — Meu Progresso',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
@@ -300,7 +300,10 @@ class _LocalAccountGateState extends State<_LocalAccountGate> {
     var account = store.currentAccount();
     final saved = await web_session.loadSavedLoginSession();
     if (account == null && saved != null) {
-      account = await store.restoreAccountByEmail(saved.email);
+      final savedId = saved.accountId;
+      account =
+          (savedId == null ? null : await store.restoreAccountById(savedId)) ??
+          await store.restoreAccountByEmail(saved.email);
     }
     if (account != null) {
       await _saveLoginSession(account, saved: saved);
@@ -396,7 +399,7 @@ class _AuthPage extends StatefulWidget {
 
   final SupabaseClient? supabaseClient;
   final LocalAccountStore? localStore;
-  final ValueChanged<LocalAccount>? onLocalSignedIn;
+  final Future<void> Function(LocalAccount)? onLocalSignedIn;
 
   @override
   State<_AuthPage> createState() => _AuthPageState();
@@ -461,7 +464,7 @@ class _AuthPageState extends State<_AuthPage> {
             password: password,
             gender: gender,
           );
-          if (mounted) widget.onLocalSignedIn?.call(account);
+          if (mounted) await widget.onLocalSignedIn?.call(account);
         } else {
           final response = await client.auth.signUp(
             email: email,
@@ -480,7 +483,7 @@ class _AuthPageState extends State<_AuthPage> {
           email: email,
           password: password,
         );
-        if (mounted) widget.onLocalSignedIn?.call(account);
+        if (mounted) await widget.onLocalSignedIn?.call(account);
       } else {
         await client.auth.signInWithPassword(email: email, password: password);
       }
@@ -1087,7 +1090,9 @@ class _ProgressPageState extends State<ProgressPage> {
     final gender = _gender ?? widget.gender;
     if (email == null || email.isEmpty || gender == null) return;
     final existing = await web_session.loadSavedLoginSession();
-    final sameAccount = existing != null && existing.email == email;
+    final sameAccount =
+        existing != null &&
+        existing.email.trim().toLowerCase() == email.trim().toLowerCase();
     await web_session.saveSavedLoginSession(
       web_session.SavedLoginSession(
         email: email,

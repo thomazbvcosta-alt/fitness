@@ -117,6 +117,17 @@ class LocalAccountStore {
     return null;
   }
 
+  /// Restaura a sessão salva a partir do id guardado no localStorage.
+  Future<LocalAccount?> restoreAccountById(String id) async {
+    for (final account in _loadAccounts()) {
+      if (account.id == id) {
+        await _saveSession(account.id);
+        return account.toAccount();
+      }
+    }
+    return null;
+  }
+
   /// Restaura a sessão salva a partir do e-mail guardado no localStorage.
   Future<LocalAccount?> restoreAccountByEmail(String email) async {
     final normalizedEmail = email.trim().toLowerCase();

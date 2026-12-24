@@ -15,10 +15,11 @@ mapa **OpenStreetMap** com o percurso exato, marcando o início e o fim, e salva
 a rota para consulta posterior na lista de atividades. O GPS precisa de permissão de localização e funciona melhor em
 locais abertos; no site é necessário acessar por HTTPS (o GitHub Pages já
 oferece HTTPS). Na mesma tela há um card de **Planos** com o **Plano 3
-(Atividades em Casa)** por R$ 0,50 a cada 6 meses. Ao clicar em ativar, abre
-uma tela para digitar a chave de ativação (a chave provisória de teste é
-`CASA-050`, definida em `lib/home_plan.dart`) ou simular o pagamento. Depois de
-ativado, aparece na tela principal um novo quadrado com ponto de exclamação
+(Atividades em Casa)** por R$ 0,50 a cada 6 meses. Ao clicar em pagar, aparece
+a pergunta **Você realmente quer pagar?** com as opções **Sim** e **Não**; ao
+escolher **Sim**, é preciso informar o e-mail e a chave de uma pessoa
+específica (a chave provisória de teste é `CASA-050`, definida em
+`lib/home_plan.dart`). Depois de ativado, aparece na tela principal um novo quadrado com ponto de exclamação
 vermelho e o aviso **Clique aqui para fazer atividades em casa**. A tela
 **Atividades em casa** tem abdominais com tempo de treino editável, corrida e
 caminhada pelo GPS e uma aba **Nutrição** para escolher as frutas usadas para
@@ -57,6 +58,13 @@ No próprio site, o card **Baixar o app** permite:
   internet (os dados continuam salvos no aparelho).
 - **Baixar para Android (APK)**: baixa o aplicativo Android em
   `https://thomazbvcosta-alt.github.io/fitness/download/fitness.apk`.
+
+O site inclui conteúdo estático em português, meta tags, dados estruturados
+(JSON-LD), `sitemap.xml` e `robots.txt` para aparecer em mecanismos de busca
+quando alguém pesquisar por fitness, treinos, exercícios em casa, corrida,
+caminhada, bicicleta, dieta ou nutrição. Para acelerar a indexação, envie
+`https://thomazbvcosta-alt.github.io/fitness/sitemap.xml` no Google Search
+Console e no Bing Webmaster Tools.
 
 O deploy é feito pelo workflow [`.github/workflows/deploy-web.yml`](./.github/workflows/deploy-web.yml),
 que roda `flutter build web --release --base-href /fitness/` e publica o

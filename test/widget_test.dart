@@ -97,6 +97,40 @@ void main() {
     expect(find.text('Masculino'), findsOneWidget);
   });
 
+  testWidgets(
+    'mantém o login automático ao reabrir depois de criar uma conta',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ainda não tem conta? Criar conta'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('auth-email-field')),
+        'reabrir@example.com',
+      );
+      await tester.enterText(
+        find.byKey(const Key('auth-password-field')),
+        '123456',
+      );
+      await tester.tap(find.byKey(const Key('auth-gender-field')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Feminino').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('auth-submit')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('reabrir@example.com'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Entrar'), findsNothing);
+      expect(find.textContaining('reabrir@example.com'), findsOneWidget);
+    },
+  );
+
   testWidgets('faz login com e-mail e senha e permite sair da conta', (
     tester,
   ) async {
@@ -172,7 +206,7 @@ void main() {
   );
 
   testWidgets(
-    'abre a tela da chave do Plano 3, valida a chave e mostra o quadrado de atividades em casa',
+    'confirma o pagamento do Plano 3 com Sim/Não e valida e-mail e chave de acesso',
     (tester) async {
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
@@ -192,8 +226,41 @@ void main() {
       await tester.tap(find.byKey(const Key('plan-home-action')));
       await tester.pumpAndSettle();
       expect(find.text('Ativar Plano 3'), findsOneWidget);
-      expect(find.text('Plano 3 — Atividades em Casa'), findsOneWidget);
+      expect(find.text('Você realmente quer pagar?'), findsOneWidget);
+      expect(find.text('Sim'), findsOneWidget);
+      expect(find.text('Não'), findsOneWidget);
 
+      await tester.tap(find.byKey(const Key('plan-payment-no')));
+      await tester.pumpAndSettle();
+      expect(find.text('Atividades em casa bloqueadas'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('plan-home-action')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('plan-payment-yes')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Informe seu e-mail e a chave de acesso'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('plan-email-field')), findsOneWidget);
+      expect(find.byKey(const Key('plan-key-field')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('activate-plan-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Informe seu e-mail.'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('plan-email-field')),
+        'email-invalido',
+      );
+      await tester.tap(find.byKey(const Key('activate-plan-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Informe um e-mail válido.'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('plan-email-field')),
+        'cliente@example.com',
+      );
       await tester.tap(find.byKey(const Key('activate-plan-button')));
       await tester.pumpAndSettle();
       expect(find.text('Digite a chave de ativação.'), findsOneWidget);
@@ -258,11 +325,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plan-home-action')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.byKey(const Key('simulate-payment-button')),
-      );
+      await tester.tap(find.byKey(const Key('plan-payment-yes')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('simulate-payment-button')));
+      await tester.enterText(
+        find.byKey(const Key('plan-email-field')),
+        'cliente@example.com',
+      );
+      await tester.enterText(
+        find.byKey(const Key('plan-key-field')),
+        homePlanActivationKey,
+      );
+      await tester.tap(find.byKey(const Key('activate-plan-button')));
       await tester.pumpAndSettle();
       expect(find.text('Atividades em casa liberadas'), findsOneWidget);
 
