@@ -1798,6 +1798,8 @@ class _ProgressPageState extends State<ProgressPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _buildProfileCard(context),
+          const SizedBox(height: 16),
           Text(
             'SEU DIA, SEU RITMO',
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -1858,7 +1860,6 @@ class _ProgressPageState extends State<ProgressPage> {
             heightCm: _heightCm,
           ),
           const SizedBox(height: 16),
-          _buildProfileCard(context),
           if (web_install.isWebApp && !web_install.isAppInstalled) ...[
             const SizedBox(height: 16),
             _buildDownloadAppCard(context),
