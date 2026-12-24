@@ -68,6 +68,9 @@ No próprio site, o card **Baixar o app** permite:
   internet (os dados continuam salvos no aparelho).
 - **Baixar para Android (APK)**: baixa o aplicativo Android em
   `https://thomazbvcosta-alt.github.io/fitness/download/fitness.apk`.
+- **Baixar para Windows (ZIP)**: `download/fitness-windows.zip`.
+- **Baixar para Linux (TAR.GZ)**: `download/fitness-linux.tar.gz`.
+- **Baixar para macOS (ZIP)**: `download/fitness-macos.zip`.
 
 O site inclui conteúdo estático em português, meta tags e dados estruturados
 (JSON-LD) para aparecer em mecanismos de busca quando alguém pesquisar por
@@ -75,9 +78,11 @@ fitness, treinos, exercícios em casa, corrida, caminhada, bicicleta, dieta ou
 nutrição.
 
 O deploy é feito pelo workflow [`.github/workflows/deploy-web.yml`](./.github/workflows/deploy-web.yml),
-que roda `flutter build web --release --base-href /fitness/` e publica o
-conteúdo de `build/web`. O APK fica versionado em `web/download/fitness.apk`;
-para atualizá-lo, rode `flutter build apk --release` e copie
+que gera o site web (`flutter build web --release --base-href /fitness/`) e
+também compila Android, Windows, Linux e macOS a cada push na `master`,
+publicando todos os downloads em `dist/download` antes de enviar para o GitHub
+Pages. O APK também fica versionado em `web/download/fitness.apk`; para
+atualizá-lo localmente, rode `flutter build apk --release` e copie
 `build/app/outputs/flutter-apk/app-release.apk` para esse caminho. O APK de
 release está assinado com a chave de debug do Flutter, adequado para uso
 pessoal e instalação direta (não para publicação na Play Store).

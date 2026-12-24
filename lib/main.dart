@@ -1894,6 +1894,13 @@ class _ProgressPageState extends State<ProgressPage> {
     );
   }
 
+  void _downloadDesktopApp(String file, String platform) {
+    web_install.openDownload('download/$file');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Baixando o aplicativo para $platform...')),
+    );
+  }
+
   Widget _buildDownloadAppCard(BuildContext context) {
     return Card(
       key: const Key('download-app-card'),
@@ -1922,7 +1929,8 @@ class _ProgressPageState extends State<ProgressPage> {
             const SizedBox(height: 10),
             const Text(
               'Instale no celular ou computador para abrir direto da tela '
-              'inicial e usar mesmo sem internet, ou baixe o APK para Android.',
+              'inicial e usar mesmo sem internet, ou baixe a versão do seu '
+              'sistema: Android, Windows, Linux ou macOS.',
               style: TextStyle(color: Color(0xFF718078), height: 1.35),
             ),
             const SizedBox(height: 14),
@@ -1943,6 +1951,39 @@ class _ProgressPageState extends State<ProgressPage> {
                 onPressed: _downloadAndroidApk,
                 icon: const Icon(Icons.android_rounded),
                 label: const Text('Baixar para Android (APK)'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('download-windows-app'),
+                onPressed: () =>
+                    _downloadDesktopApp('fitness-windows.zip', 'Windows'),
+                icon: const Icon(Icons.desktop_windows_rounded),
+                label: const Text('Baixar para Windows (ZIP)'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('download-linux-app'),
+                onPressed: () =>
+                    _downloadDesktopApp('fitness-linux.tar.gz', 'Linux'),
+                icon: const Icon(Icons.computer_rounded),
+                label: const Text('Baixar para Linux (TAR.GZ)'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('download-macos-app'),
+                onPressed: () =>
+                    _downloadDesktopApp('fitness-macos.zip', 'macOS'),
+                icon: const Icon(Icons.laptop_mac_rounded),
+                label: const Text('Baixar para macOS (ZIP)'),
               ),
             ),
           ],
