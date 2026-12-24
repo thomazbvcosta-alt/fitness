@@ -171,7 +171,7 @@ void main() {
   );
 
   testWidgets(
-    'mostra cards de planos e simula bloqueio e desbloqueio da Bicicleta Pro',
+    'mostra o card do Plano 3 e simula bloqueio e desbloqueio das atividades em casa',
     (tester) async {
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
@@ -180,53 +180,25 @@ void main() {
 
       await tester.ensureVisible(find.byKey(const Key('plan-home-card')));
       await tester.pumpAndSettle();
+      expect(find.text('Planos'), findsOneWidget);
       expect(find.text('Plano 3 — Atividades em Casa'), findsOneWidget);
-      expect(find.text('R\$ 1,50'), findsOneWidget);
+      expect(find.text('R\$ 0,50'), findsOneWidget);
       expect(find.text('por 6 meses'), findsOneWidget);
       expect(find.text('Atividades em casa bloqueadas'), findsOneWidget);
-
-      await tester.ensureVisible(find.byKey(const Key('plan-bike-pro-card')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Plano 4 — Bicicleta Pro (versão melhorada)'),
-        findsOneWidget,
-      );
-      expect(find.text('R\$ 0,20'), findsOneWidget);
-      expect(find.text('por 2 meses'), findsOneWidget);
-      expect(find.text('Bicicleta Pro bloqueado'), findsOneWidget);
-      expect(find.byKey(const Key('bike-pro-locked')), findsOneWidget);
+      expect(find.textContaining('Bicicleta Pro'), findsNothing);
+      expect(find.text('Plano 4'), findsNothing);
 
       await tester.tap(find.byKey(const Key('simulate-plan-home')));
       await tester.pumpAndSettle();
       expect(find.text('Atividades em casa liberadas'), findsOneWidget);
 
-      await tester.ensureVisible(
-        find.byKey(const Key('simulate-plan-bike-pro')),
-      );
+      await tester.tap(find.byKey(const Key('simulate-plan-home')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('simulate-plan-bike-pro')));
-      await tester.pumpAndSettle();
-      expect(find.text('Bicicleta Pro liberado'), findsOneWidget);
-      expect(find.byKey(const Key('bike-pro-locked')), findsNothing);
-      expect(
-        tester.widget<Text>(find.byKey(const Key('bike-pro-total-rides'))).data,
-        '0',
-      );
-      expect(
-        tester.widget<Text>(find.byKey(const Key('bike-pro-total-km'))).data,
-        '0,0 km',
-      );
+      expect(find.text('Atividades em casa bloqueadas'), findsOneWidget);
 
-      await tester.ensureVisible(
-        find.byKey(const Key('simulate-plan-bike-pro')),
-      );
-      await tester.tap(find.byKey(const Key('simulate-plan-bike-pro')));
+      await tester.tap(find.byKey(const Key('simulate-plan-home')));
       await tester.pumpAndSettle();
-      expect(find.text('Bicicleta Pro bloqueado'), findsOneWidget);
-      expect(find.byKey(const Key('bike-pro-locked')), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('simulate-plan-bike-pro')));
-      await tester.pumpAndSettle();
+      expect(find.text('Atividades em casa liberadas'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
@@ -234,8 +206,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('outdoor-activities-button')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('bike-pro-locked')), findsNothing);
-      expect(find.text('Bicicleta Pro liberado'), findsOneWidget);
       expect(find.text('Atividades em casa liberadas'), findsOneWidget);
     },
   );
@@ -650,32 +620,6 @@ void main() {
             .widget<Text>(find.byKey(const Key('activity-map-distance')))
             .data,
         '1,11 km',
-      );
-      await tester.tap(find.byKey(const Key('close-activity-map')));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(
-        find.byKey(const Key('simulate-plan-bike-pro')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('simulate-plan-bike-pro')));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<Text>(find.byKey(const Key('bike-pro-total-rides'))).data,
-        '1',
-      );
-      expect(
-        tester.widget<Text>(find.byKey(const Key('bike-pro-total-km'))).data,
-        '1,1 km',
-      );
-      expect(
-        tester
-            .widget<Text>(find.byKey(const Key('bike-pro-total-minutes')))
-            .data,
-        '1 min',
-      );
-      expect(
-        tester.widget<Text>(find.byKey(const Key('bike-pro-longest'))).data,
-        '1,1 km',
       );
     },
   );

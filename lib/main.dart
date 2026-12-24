@@ -732,7 +732,6 @@ class _ProgressPageState extends State<ProgressPage> {
   double? _outdoorDailyGoalOverrideKm;
   final List<OutdoorActivityEntry> _outdoorActivities = [];
   bool _homePlanActive = false;
-  bool _bikeProPlanActive = false;
 
   String get _localStorageKey =>
       widget.userId == null ? _storageKey : '${_storageKey}_${widget.userId}';
@@ -819,7 +818,6 @@ class _ProgressPageState extends State<ProgressPage> {
     double? savedOutdoorDailyGoalKm;
     final savedOutdoorActivities = <OutdoorActivityEntry>[];
     var savedHomePlanActive = false;
-    var savedBikeProPlanActive = false;
 
     if (savedData != null) {
       final decoded = jsonDecode(savedData);
@@ -956,9 +954,6 @@ class _ProgressPageState extends State<ProgressPage> {
       final homePlanActive = decoded['homePlanActive'];
       if (homePlanActive is bool) savedHomePlanActive = homePlanActive;
 
-      final bikeProPlanActive = decoded['bikeProPlanActive'];
-      if (bikeProPlanActive is bool) savedBikeProPlanActive = bikeProPlanActive;
-
       final outdoorActivities = decoded['outdoorActivities'];
       if (outdoorActivities != null) {
         if (outdoorActivities is! List<dynamic>) {
@@ -1055,7 +1050,6 @@ class _ProgressPageState extends State<ProgressPage> {
       ..clear()
       ..addAll(savedOutdoorActivities);
     _homePlanActive = savedHomePlanActive;
-    _bikeProPlanActive = savedBikeProPlanActive;
     await _saveLoginProfile();
   }
 
@@ -1146,7 +1140,6 @@ class _ProgressPageState extends State<ProgressPage> {
       'runningCapacityKm': _runningCapacityKm,
       'outdoorDailyGoalKm': _outdoorDailyGoalOverrideKm,
       'homePlanActive': _homePlanActive,
-      'bikeProPlanActive': _bikeProPlanActive,
       'outdoorActivities': _outdoorActivities
           .map(
             (entry) => <String, Object>{
@@ -1258,7 +1251,6 @@ class _ProgressPageState extends State<ProgressPage> {
           weightChangeKg: _weightChange,
           initialActivities: List<OutdoorActivityEntry>.of(_outdoorActivities),
           initialHomePlanActive: _homePlanActive,
-          initialBikeProPlanActive: _bikeProPlanActive,
           onRunningCapacityChanged: (km) {
             setState(() => _runningCapacityKm = km);
             _saveData();
@@ -1273,10 +1265,6 @@ class _ProgressPageState extends State<ProgressPage> {
           },
           onHomePlanChanged: (active) {
             setState(() => _homePlanActive = active);
-            _saveData();
-          },
-          onBikeProPlanChanged: (active) {
-            setState(() => _bikeProPlanActive = active);
             _saveData();
           },
         ),
@@ -2459,12 +2447,10 @@ class _OutdoorActivitiesPage extends StatefulWidget {
     required this.weightChangeKg,
     required this.initialActivities,
     required this.initialHomePlanActive,
-    required this.initialBikeProPlanActive,
     required this.onRunningCapacityChanged,
     required this.onDailyGoalChanged,
     required this.onActivityAdded,
     required this.onHomePlanChanged,
-    required this.onBikeProPlanChanged,
   });
 
   final double? initialRunningCapacityKm;
@@ -2472,12 +2458,10 @@ class _OutdoorActivitiesPage extends StatefulWidget {
   final double? weightChangeKg;
   final List<OutdoorActivityEntry> initialActivities;
   final bool initialHomePlanActive;
-  final bool initialBikeProPlanActive;
   final ValueChanged<double> onRunningCapacityChanged;
   final ValueChanged<double> onDailyGoalChanged;
   final ValueChanged<OutdoorActivityEntry> onActivityAdded;
   final ValueChanged<bool> onHomePlanChanged;
-  final ValueChanged<bool> onBikeProPlanChanged;
 
   @override
   State<_OutdoorActivitiesPage> createState() => _OutdoorActivitiesPageState();
@@ -2488,7 +2472,6 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
   late double _dailyGoalKm;
   late final List<OutdoorActivityEntry> _activities;
   late bool _homePlanActive;
-  late bool _bikeProPlanActive;
 
   @override
   void initState() {
@@ -2497,7 +2480,6 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
     _dailyGoalKm = widget.initialDailyGoalKm;
     _activities = List<OutdoorActivityEntry>.of(widget.initialActivities);
     _homePlanActive = widget.initialHomePlanActive;
-    _bikeProPlanActive = widget.initialBikeProPlanActive;
   }
 
   double get _todayKm {
@@ -2572,11 +2554,6 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
     widget.onHomePlanChanged(_homePlanActive);
   }
 
-  void _toggleBikeProPlan() {
-    setState(() => _bikeProPlanActive = !_bikeProPlanActive);
-    widget.onBikeProPlanChanged(_bikeProPlanActive);
-  }
-
   @override
   Widget build(BuildContext context) {
     final todayKm = _todayKm;
@@ -2620,8 +2597,6 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
             _buildDailyGoalCard(context, todayKm, progress, goalReached),
             const SizedBox(height: 16),
             _buildActivitiesCard(context, recentActivities),
-            const SizedBox(height: 16),
-            _buildBikeProCard(context),
             const SizedBox(height: 16),
             _buildPlansCard(context),
           ],
@@ -2924,146 +2899,6 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
     );
   }
 
-  Widget _buildBikeProCard(BuildContext context) {
-    final bikeRides = _activities
-        .where((entry) => entry.type == OutdoorActivityType.bike)
-        .toList();
-    final totalRides = bikeRides.length;
-    final totalKm = bikeRides.fold<double>(
-      0,
-      (total, entry) => total + entry.km,
-    );
-    final totalMinutes = bikeRides.fold<int>(
-      0,
-      (total, entry) => total + entry.minutes,
-    );
-    final averageSpeed = totalMinutes > 0 ? totalKm / (totalMinutes / 60) : 0.0;
-    final longestKm = bikeRides.fold<double>(
-      0,
-      (best, entry) => entry.km > best ? entry.km : best,
-    );
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const _IconBadge(
-                  icon: Icons.directions_bike_rounded,
-                  color: Color(0xFF177A5B),
-                  background: Color(0xFFE8F4EF),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Bicicleta Pro',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      const Text(
-                        'Estatísticas extras de pedalada',
-                        style: TextStyle(
-                          color: Color(0xFF718078),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  key: const Key('bike-pro-badge'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _bikeProPlanActive
-                        ? const Color(0xFFE8F4EF)
-                        : const Color(0xFFF1F3F0),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        _bikeProPlanActive
-                            ? Icons.lock_open_rounded
-                            : Icons.lock_outline_rounded,
-                        size: 14,
-                        color: _bikeProPlanActive
-                            ? const Color(0xFF177A5B)
-                            : const Color(0xFF718078),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        _bikeProPlanActive ? 'Liberado' : 'Bloqueado',
-                        style: TextStyle(
-                          color: _bikeProPlanActive
-                              ? const Color(0xFF177A5B)
-                              : const Color(0xFF718078),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            if (!_bikeProPlanActive)
-              const Text(
-                'As estatísticas extras de pedalada estão bloqueadas. '
-                'Ative o Plano 4 nos cards de planos abaixo para simular o '
-                'desbloqueio.',
-                key: Key('bike-pro-locked'),
-                style: TextStyle(color: Color(0xFF52665C), height: 1.35),
-              )
-            else ...[
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  _PlanMetricTile(
-                    label: 'PEDALADAS',
-                    value: '$totalRides',
-                    valueKey: const Key('bike-pro-total-rides'),
-                  ),
-                  _PlanMetricTile(
-                    label: 'DISTÂNCIA TOTAL',
-                    value: '${_formatKm(totalKm)} km',
-                    valueKey: const Key('bike-pro-total-km'),
-                  ),
-                  _PlanMetricTile(
-                    label: 'TEMPO TOTAL',
-                    value: '$totalMinutes min',
-                    valueKey: const Key('bike-pro-total-minutes'),
-                  ),
-                  _PlanMetricTile(
-                    label: 'VELOCIDADE MÉDIA',
-                    value: '${_formatKm(averageSpeed)} km/h',
-                    valueKey: const Key('bike-pro-avg-speed'),
-                  ),
-                  _PlanMetricTile(
-                    label: 'MAIOR PEDALADA',
-                    value: '${_formatKm(longestKm)} km',
-                    valueKey: const Key('bike-pro-longest'),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildPlansCard(BuildContext context) {
     return Card(
       child: Padding(
@@ -3108,35 +2943,17 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
               context,
               cardKey: const Key('plan-home-card'),
               title: 'Plano 3 — Atividades em Casa',
-              price: 'R\$ 1,50',
+              price: 'R\$ 0,50',
               period: 'por 6 meses',
               description:
-                  'Libera as atividades em casa. O modo Bicicleta básico '
-                  'continua gratuito.',
+                  'Libera as atividades em casa. Use o botão para simular o '
+                  'bloqueio e o desbloqueio na tela.',
               active: _homePlanActive,
               statusKey: const Key('plan-home-status'),
               activeLabel: 'Atividades em casa liberadas',
               lockedLabel: 'Atividades em casa bloqueadas',
               buttonKey: const Key('simulate-plan-home'),
               onToggle: _toggleHomePlan,
-            ),
-            const SizedBox(height: 12),
-            _buildPlanCard(
-              context,
-              cardKey: const Key('plan-bike-pro-card'),
-              title: 'Plano 4 — Bicicleta Pro (versão melhorada)',
-              price: 'R\$ 0,20',
-              period: 'por 2 meses',
-              description:
-                  'Libera estatísticas extras de pedalada: número de '
-                  'pedaladas, distância total, tempo total, velocidade média '
-                  'e maior pedalada. O modo Bicicleta básico é gratuito.',
-              active: _bikeProPlanActive,
-              statusKey: const Key('plan-bike-pro-status'),
-              activeLabel: 'Bicicleta Pro liberado',
-              lockedLabel: 'Bicicleta Pro bloqueado',
-              buttonKey: const Key('simulate-plan-bike-pro'),
-              onToggle: _toggleBikeProPlan,
             ),
           ],
         ),
@@ -3229,54 +3046,6 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
               active ? Icons.lock_outline_rounded : Icons.play_arrow_rounded,
             ),
             label: Text(active ? 'Simular bloqueio' : 'Simular assinatura'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PlanMetricTile extends StatelessWidget {
-  const _PlanMetricTile({
-    required this.label,
-    required this.value,
-    this.valueKey,
-  });
-
-  final String label;
-  final String value;
-  final Key? valueKey;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      constraints: const BoxConstraints(minWidth: 120),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7F8F4),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE8ECE7)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFF718078),
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            key: valueKey,
-            style: const TextStyle(
-              color: Color(0xFF19352B),
-              fontWeight: FontWeight.w700,
-            ),
           ),
         ],
       ),

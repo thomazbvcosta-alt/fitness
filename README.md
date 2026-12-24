@@ -14,13 +14,10 @@ distância percorrida, com opções de pausar e retomar; ao finalizar, mostra um
 mapa **OpenStreetMap** com o percurso exato, marcando o início e o fim, e salva
 a rota para consulta posterior na lista de atividades. O GPS precisa de permissão de localização e funciona melhor em
 locais abertos; no site é necessário acessar por HTTPS (o GitHub Pages já
-oferece HTTPS). Na mesma tela há cards de **Planos** em modo de simulação de
-teste: o **Plano 3 (Atividades em Casa)** custa R$ 1,50 por 6 meses e o
-**Plano 4 (Bicicleta Pro — versão melhorada)** custa R$ 0,20 por 2 meses,
-liberando estatísticas extras de pedalada (número de pedaladas, distância
-total, tempo total, velocidade média e maior pedalada). Cada card tem um botão
-para simular o bloqueio e o desbloqueio na tela; o modo Bicicleta básico
-continua gratuito. O app exige uma
+oferece HTTPS). Na mesma tela há um card de **Planos** em modo de simulação de
+teste: o **Plano 3 (Atividades em Casa)** custa R$ 0,50 por 6 meses e tem um
+botão para simular o bloqueio e o desbloqueio na tela. O modo Bicicleta é
+gratuito e usa o GPS normalmente. O app exige uma
 conta: para criar uma, informe e-mail, senha (mínimo de 6 caracteres) e gênero
 (Masculino, Feminino ou Outro). Na web, ao entrar, o e-mail e o perfil
 (gênero, idade e altura) ficam salvos no `localStorage` e, ao abrir a página
