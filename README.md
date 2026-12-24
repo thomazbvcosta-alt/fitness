@@ -59,12 +59,10 @@ No próprio site, o card **Baixar o app** permite:
 - **Baixar para Android (APK)**: baixa o aplicativo Android em
   `https://thomazbvcosta-alt.github.io/fitness/download/fitness.apk`.
 
-O site inclui conteúdo estático em português, meta tags, dados estruturados
-(JSON-LD), `sitemap.xml` e `robots.txt` para aparecer em mecanismos de busca
-quando alguém pesquisar por fitness, treinos, exercícios em casa, corrida,
-caminhada, bicicleta, dieta ou nutrição. Para acelerar a indexação, envie
-`https://thomazbvcosta-alt.github.io/fitness/sitemap.xml` no Google Search
-Console e no Bing Webmaster Tools.
+O site inclui conteúdo estático em português, meta tags e dados estruturados
+(JSON-LD) para aparecer em mecanismos de busca quando alguém pesquisar por
+fitness, treinos, exercícios em casa, corrida, caminhada, bicicleta, dieta ou
+nutrição.
 
 O deploy é feito pelo workflow [`.github/workflows/deploy-web.yml`](./.github/workflows/deploy-web.yml),
 que roda `flutter build web --release --base-href /fitness/` e publica o
