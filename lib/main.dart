@@ -3132,8 +3132,8 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const Text(
-                        'Ative o Plano 3 com a chave de acesso e libere as '
-                        'atividades em casa na tela principal.',
+                        'Ative o Plano 3 com Pix ou cartão e a chave de acesso '
+                        'para liberar as atividades em casa na tela principal.',
                         style: TextStyle(
                           color: Color(0xFF718078),
                           fontSize: 12,

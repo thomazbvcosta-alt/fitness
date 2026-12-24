@@ -238,10 +238,43 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plan-payment-yes')));
       await tester.pumpAndSettle();
+      expect(find.text('Escolha a forma de pagamento'), findsOneWidget);
+      expect(find.byKey(const Key('payment-method-pix')), findsOneWidget);
+      expect(find.byKey(const Key('payment-method-debit')), findsOneWidget);
+      expect(find.byKey(const Key('payment-method-credit')), findsOneWidget);
+      expect(find.text('Pix'), findsOneWidget);
+      expect(find.text('Cartão de Débito'), findsOneWidget);
+      expect(find.text('Cartão de Crédito'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('payment-method-credit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pagar com Cartão de Crédito'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('plan-payment-back')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('payment-method-debit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pagar com Cartão de Débito'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('plan-payment-back')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('payment-method-pix')));
+      await tester.pumpAndSettle();
+      expect(find.text('Pagar com Pix'), findsOneWidget);
+      expect(find.byKey(const Key('pix-key-value')), findsOneWidget);
+      expect(find.byKey(const Key('pix-code-value')), findsOneWidget);
+      expect(find.byKey(const Key('copy-pix-key')), findsOneWidget);
+      expect(find.byKey(const Key('copy-pix-code')), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('payment-paid-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('payment-paid-button')));
+      await tester.pumpAndSettle();
       expect(
         find.text('Informe seu e-mail e a chave de acesso'),
         findsOneWidget,
       );
+      expect(find.textContaining('Forma de pagamento: Pix'), findsOneWidget);
       expect(find.byKey(const Key('plan-email-field')), findsOneWidget);
       expect(find.byKey(const Key('plan-key-field')), findsOneWidget);
 
@@ -326,6 +359,12 @@ void main() {
       await tester.tap(find.byKey(const Key('plan-home-action')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('plan-payment-yes')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('payment-method-pix')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('payment-paid-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('payment-paid-button')));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('plan-email-field')),
