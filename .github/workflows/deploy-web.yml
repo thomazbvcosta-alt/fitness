@@ -49,3 +49,9 @@ jobs:
       - name: Publicar no GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Avisar mecanismos de busca (IndexNow)
+        run: |
+          curl -sS -X POST https://api.indexnow.org/indexnow \
+            -H "Content-Type: application/json" \
+            -d '{"host":"thomazbvcosta-alt.github.io","key":"8f3c2a7d9b1e4f6a8c0d2e4f6a8b0c1d","keyLocation":"https://thomazbvcosta-alt.github.io/fitness/8f3c2a7d9b1e4f6a8c0d2e4f6a8b0c1d.txt","urlList":["https://thomazbvcosta-alt.github.io/fitness/"]}' || true
