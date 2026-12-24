@@ -98,8 +98,7 @@ class LocalAccountStore {
     final accounts = _loadAccounts();
     for (final account in accounts) {
       if (account.email == normalizedEmail) {
-        if (account.passwordHash ==
-            _hashPassword(password, account.salt)) {
+        if (account.passwordHash == _hashPassword(password, account.salt)) {
           await _saveSession(account.id);
           return account.toAccount();
         }
@@ -114,6 +113,18 @@ class LocalAccountStore {
     if (sessionId == null) return null;
     for (final account in _loadAccounts()) {
       if (account.id == sessionId) return account.toAccount();
+    }
+    return null;
+  }
+
+  /// Restaura a sessão salva a partir do e-mail guardado no localStorage.
+  Future<LocalAccount?> restoreAccountByEmail(String email) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    for (final account in _loadAccounts()) {
+      if (account.email == normalizedEmail) {
+        await _saveSession(account.id);
+        return account.toAccount();
+      }
     }
     return null;
   }

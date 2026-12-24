@@ -27,9 +27,18 @@ String _shortDate(DateTime date) {
   return '$day/$month';
 }
 
+IconData _activityIcon(OutdoorActivityType type) {
+  return switch (type) {
+    OutdoorActivityType.walk => Icons.directions_walk_rounded,
+    OutdoorActivityType.run => Icons.directions_run_rounded,
+    OutdoorActivityType.bike => Icons.directions_bike_rounded,
+  };
+}
+
 enum _GpsState { idle, starting, tracking, paused, error }
 
-/// Registra caminhada ou corrida usando o GPS, calculando distância e rota.
+/// Registra caminhada, corrida ou pedalada usando o GPS, calculando distância
+/// e rota.
 class GpsActivityPage extends StatefulWidget {
   const GpsActivityPage({super.key, required this.type});
 
@@ -279,9 +288,7 @@ class _GpsActivityPageState extends State<GpsActivityPage> {
                 child: Column(
                   children: [
                     Icon(
-                      widget.type == OutdoorActivityType.run
-                          ? Icons.directions_run_rounded
-                          : Icons.directions_walk_rounded,
+                      _activityIcon(widget.type),
                       size: 40,
                       color: const Color(0xFF177A5B),
                     ),
@@ -445,9 +452,7 @@ class ActivityMapPage extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        entry.type == OutdoorActivityType.run
-                            ? Icons.directions_run_rounded
-                            : Icons.directions_walk_rounded,
+                        _activityIcon(entry.type),
                         color: const Color(0xFF177A5B),
                       ),
                     ),

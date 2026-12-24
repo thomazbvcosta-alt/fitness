@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fitness/account_store.dart';
 import 'package:fitness/main.dart';
+import 'package:fitness/web_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
@@ -126,6 +127,118 @@ void main() {
     expect(find.text('Um passo de cada vez.'), findsOneWidget);
     expect(find.text('Feminino'), findsOneWidget);
   });
+
+  testWidgets(
+    'salva e-mail e perfil no armazenamento local, restaura o login e limpa ao sair',
+    (tester) async {
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      final preferences = await SharedPreferences.getInstance();
+
+      final savedRaw = preferences.getString(savedLoginStorageKey);
+      expect(savedRaw, isNotNull);
+      expect(savedRaw, contains('teste@example.com'));
+      expect(savedRaw, contains('"gender":"female"'));
+
+      await tester.tap(find.byKey(const Key('edit-profile')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('profile-age-field')), '31');
+      await tester.enterText(
+        find.byKey(const Key('profile-height-field')),
+        '172',
+      );
+      await tester.tap(find.text('Salvar perfil'));
+      await tester.pumpAndSettle();
+
+      final updatedRaw = preferences.getString(savedLoginStorageKey);
+      expect(updatedRaw, contains('"ageYears":31'));
+      expect(updatedRaw, contains('"heightCm":172'));
+
+      // Simula abrir o app de novo só com o login salvo no localStorage.
+      await preferences.remove('fitness_session_account_v1');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      expect(find.text('Um passo de cada vez.'), findsOneWidget);
+      expect(find.textContaining('teste@example.com'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('sign-out')));
+      await tester.pumpAndSettle();
+      expect(find.text('Entrar'), findsOneWidget);
+      expect(preferences.getString(savedLoginStorageKey), isNull);
+    },
+  );
+
+  testWidgets(
+    'mostra cards de planos e simula bloqueio e desbloqueio da Bicicleta Pro',
+    (tester) async {
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('outdoor-activities-button')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.byKey(const Key('plan-home-card')));
+      await tester.pumpAndSettle();
+      expect(find.text('Plano 3 — Atividades em Casa'), findsOneWidget);
+      expect(find.text('R\$ 1,50'), findsOneWidget);
+      expect(find.text('por 6 meses'), findsOneWidget);
+      expect(find.text('Atividades em casa bloqueadas'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('plan-bike-pro-card')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Plano 4 — Bicicleta Pro (versão melhorada)'),
+        findsOneWidget,
+      );
+      expect(find.text('R\$ 0,20'), findsOneWidget);
+      expect(find.text('por 2 meses'), findsOneWidget);
+      expect(find.text('Bicicleta Pro bloqueado'), findsOneWidget);
+      expect(find.byKey(const Key('bike-pro-locked')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('simulate-plan-home')));
+      await tester.pumpAndSettle();
+      expect(find.text('Atividades em casa liberadas'), findsOneWidget);
+
+      await tester.ensureVisible(
+        find.byKey(const Key('simulate-plan-bike-pro')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('simulate-plan-bike-pro')));
+      await tester.pumpAndSettle();
+      expect(find.text('Bicicleta Pro liberado'), findsOneWidget);
+      expect(find.byKey(const Key('bike-pro-locked')), findsNothing);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('bike-pro-total-rides'))).data,
+        '0',
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('bike-pro-total-km'))).data,
+        '0,0 km',
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const Key('simulate-plan-bike-pro')),
+      );
+      await tester.tap(find.byKey(const Key('simulate-plan-bike-pro')));
+      await tester.pumpAndSettle();
+      expect(find.text('Bicicleta Pro bloqueado'), findsOneWidget);
+      expect(find.byKey(const Key('bike-pro-locked')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('simulate-plan-bike-pro')));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('outdoor-activities-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('bike-pro-locked')), findsNothing);
+      expect(find.text('Bicicleta Pro liberado'), findsOneWidget);
+      expect(find.text('Atividades em casa liberadas'), findsOneWidget);
+    },
+  );
 
   testWidgets('separa o progresso por conta local e salva o gênero editado', (
     tester,
@@ -327,8 +440,12 @@ void main() {
         '— km',
       );
       expect(
-        find.text('Nenhuma caminhada ou corrida registrada ainda.'),
+        find.text('Nenhuma atividade ao ar livre registrada ainda.'),
         findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('outdoor-bike-total'))).data,
+        'Bicicleta: 0,0 km • 0 min',
       );
 
       await tester.tap(find.byKey(const Key('edit-running-capacity')));
@@ -403,18 +520,14 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('gps-resume')));
       await tester.pump();
-      fakeGeolocator.positionController.add(
-        _testPosition(0.016, 0.0075),
-      );
+      fakeGeolocator.positionController.add(_testPosition(0.016, 0.0075));
       await tester.pumpAndSettle();
       // O primeiro ponto após a pausa não soma a distância da pausa.
       expect(
         tester.widget<Text>(find.byKey(const Key('gps-distance'))).data,
         '2,50',
       );
-      fakeGeolocator.positionController.add(
-        _testPosition(0.017, 0.0075),
-      );
+      fakeGeolocator.positionController.add(_testPosition(0.017, 0.0075));
       await tester.pumpAndSettle();
       expect(
         tester.widget<Text>(find.byKey(const Key('gps-distance'))).data,
@@ -463,6 +576,34 @@ void main() {
       expect(find.text('Caminhada: 0,5 km • 1 min'), findsOneWidget);
       expect(find.text('Meta diária alcançada. Muito bem!'), findsOneWidget);
 
+      await tester.ensureVisible(find.byKey(const Key('log-bike')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('log-bike')));
+      await tester.pumpAndSettle();
+      expect(find.text('Bicicleta com GPS'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('gps-start')));
+      await tester.pumpAndSettle();
+      for (final (lat, lng) in [(0.0, 0.0), (0.0, 0.005), (0.005, 0.005)]) {
+        fakeGeolocator.positionController.add(_testPosition(lat, lng));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('gps-finish')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mapa do percurso'), findsOneWidget);
+      expect(find.text('Bicicleta'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('activity-map-distance')))
+            .data,
+        '1,11 km',
+      );
+      await tester.tap(find.byKey(const Key('close-activity-map')));
+      await tester.pumpAndSettle();
+      expect(find.text('Hoje: 4,2 de 3,0 km'), findsOneWidget);
+      expect(find.text('Bicicleta: 1,1 km • 1 min'), findsOneWidget);
+      expect(find.text('Bicicleta • 1,1 km'), findsOneWidget);
+
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
@@ -477,9 +618,10 @@ void main() {
             .data,
         '5,0 km',
       );
-      expect(find.text('Hoje: 3,1 de 3,0 km'), findsOneWidget);
+      expect(find.text('Hoje: 4,2 de 3,0 km'), findsOneWidget);
       expect(find.text('Corrida: 2,6 km • 1 min'), findsOneWidget);
       expect(find.text('Caminhada: 0,5 km • 1 min'), findsOneWidget);
+      expect(find.text('Bicicleta: 1,1 km • 1 min'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Corrida • 2,6 km'));
       await tester.pumpAndSettle();
@@ -492,6 +634,48 @@ void main() {
             .widget<Text>(find.byKey(const Key('activity-map-distance')))
             .data,
         '2,61 km',
+      );
+      await tester.tap(find.byKey(const Key('close-activity-map')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Bicicleta • 1,1 km'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bicicleta • 1,1 km'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mapa do percurso'), findsOneWidget);
+      expect(find.text('Bicicleta'), findsOneWidget);
+      expect(find.byKey(const Key('activity-route-map')), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('activity-map-distance')))
+            .data,
+        '1,11 km',
+      );
+      await tester.tap(find.byKey(const Key('close-activity-map')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('simulate-plan-bike-pro')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('simulate-plan-bike-pro')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('bike-pro-total-rides'))).data,
+        '1',
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('bike-pro-total-km'))).data,
+        '1,1 km',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('bike-pro-total-minutes')))
+            .data,
+        '1 min',
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('bike-pro-longest'))).data,
+        '1,1 km',
       );
     },
   );

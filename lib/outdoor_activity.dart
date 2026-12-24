@@ -2,7 +2,8 @@ import 'package:fitness/gps_tracker.dart';
 
 enum OutdoorActivityType {
   walk('walk', 'Caminhada'),
-  run('run', 'Corrida');
+  run('run', 'Corrida'),
+  bike('bike', 'Bicicleta');
 
   const OutdoorActivityType(this.value, this.label);
 

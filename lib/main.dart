@@ -9,6 +9,9 @@ import 'package:fitness/platform_alert.dart' as platform_alert;
 import 'package:fitness/web_install.dart'
     if (dart.library.js_interop) 'package:fitness/web_install_web.dart'
     as web_install;
+import 'package:fitness/web_session.dart'
+    if (dart.library.js_interop) 'package:fitness/web_session_web.dart'
+    as web_session;
 import 'package:fitness/workout_alarm_service.dart';
 import 'package:flutter/services.dart'
     show Clipboard, ClipboardData, MissingPluginException, PlatformException;
@@ -253,7 +256,10 @@ class _MissingGenderPageState extends State<_MissingGenderPage> {
                     TextButton(
                       onPressed: _isLoading
                           ? null
-                          : () => widget.supabaseClient.auth.signOut(),
+                          : () async {
+                              await web_session.clearSavedLoginSession();
+                              await widget.supabaseClient.auth.signOut();
+                            },
                       child: const Text('Sair da conta'),
                     ),
                   ],
@@ -289,11 +295,38 @@ class _LocalAccountGateState extends State<_LocalAccountGate> {
     final preferences = await SharedPreferences.getInstance();
     final store = LocalAccountStore(preferences);
     _store = store;
-    _account = store.currentAccount();
+    var account = store.currentAccount();
+    final saved = await web_session.loadSavedLoginSession();
+    if (account == null && saved != null) {
+      account = await store.restoreAccountByEmail(saved.email);
+    }
+    if (account != null) {
+      await _saveLoginSession(account, saved: saved);
+    } else if (saved != null) {
+      await web_session.clearSavedLoginSession();
+    }
+    _account = account;
+  }
+
+  Future<void> _saveLoginSession(
+    LocalAccount account, {
+    web_session.SavedLoginSession? saved,
+  }) {
+    final sameAccount = saved != null && saved.email == account.email;
+    return web_session.saveSavedLoginSession(
+      web_session.SavedLoginSession(
+        email: account.email,
+        gender: account.gender,
+        accountId: account.id,
+        ageYears: sameAccount ? saved.ageYears : null,
+        heightCm: sameAccount ? saved.heightCm : null,
+      ),
+    );
   }
 
   Future<void> _signOut() async {
     await _store?.signOut();
+    await web_session.clearSavedLoginSession();
     if (!mounted) return;
     setState(() => _account = null);
   }
@@ -303,6 +336,10 @@ class _LocalAccountGateState extends State<_LocalAccountGate> {
     final store = _store;
     if (account == null || store == null) return;
     final updated = await store.updateGender(account.id, gender);
+    await _saveLoginSession(
+      updated,
+      saved: await web_session.loadSavedLoginSession(),
+    );
     if (!mounted) return;
     setState(() => _account = updated);
   }
@@ -328,7 +365,9 @@ class _LocalAccountGateState extends State<_LocalAccountGate> {
         if (account == null || store == null) {
           return _AuthPage(
             localStore: store,
-            onLocalSignedIn: (signedIn) {
+            onLocalSignedIn: (signedIn) async {
+              await _saveLoginSession(signedIn);
+              if (!mounted) return;
               setState(() => _account = signedIn);
             },
           );
@@ -347,14 +386,11 @@ class _LocalAccountGateState extends State<_LocalAccountGate> {
 }
 
 class _AuthPage extends StatefulWidget {
-  const _AuthPage({
-    this.supabaseClient,
-    this.localStore,
-    this.onLocalSignedIn,
-  }) : assert(
-         (supabaseClient != null) != (localStore != null),
-         'Informe supabaseClient ou localStore.',
-       );
+  const _AuthPage({this.supabaseClient, this.localStore, this.onLocalSignedIn})
+    : assert(
+        (supabaseClient != null) != (localStore != null),
+        'Informe supabaseClient ou localStore.',
+      );
 
   final SupabaseClient? supabaseClient;
   final LocalAccountStore? localStore;
@@ -444,10 +480,7 @@ class _AuthPageState extends State<_AuthPage> {
         );
         if (mounted) widget.onLocalSignedIn?.call(account);
       } else {
-        await client.auth.signInWithPassword(
-          email: email,
-          password: password,
-        );
+        await client.auth.signInWithPassword(email: email, password: password);
       }
     } on AuthException catch (error) {
       if (mounted) {
@@ -698,6 +731,8 @@ class _ProgressPageState extends State<ProgressPage> {
   double? _runningCapacityKm;
   double? _outdoorDailyGoalOverrideKm;
   final List<OutdoorActivityEntry> _outdoorActivities = [];
+  bool _homePlanActive = false;
+  bool _bikeProPlanActive = false;
 
   String get _localStorageKey =>
       widget.userId == null ? _storageKey : '${_storageKey}_${widget.userId}';
@@ -783,6 +818,8 @@ class _ProgressPageState extends State<ProgressPage> {
     double? savedRunningCapacityKm;
     double? savedOutdoorDailyGoalKm;
     final savedOutdoorActivities = <OutdoorActivityEntry>[];
+    var savedHomePlanActive = false;
+    var savedBikeProPlanActive = false;
 
     if (savedData != null) {
       final decoded = jsonDecode(savedData);
@@ -899,9 +936,7 @@ class _ProgressPageState extends State<ProgressPage> {
           (runningCapacity is! num ||
               runningCapacity <= 0 ||
               runningCapacity > 1000)) {
-        throw const FormatException(
-          'A capacidade de corrida está inválida.',
-        );
+        throw const FormatException('A capacidade de corrida está inválida.');
       }
       savedRunningCapacityKm = runningCapacity == null
           ? null
@@ -917,6 +952,12 @@ class _ProgressPageState extends State<ProgressPage> {
       savedOutdoorDailyGoalKm = outdoorGoal == null
           ? null
           : (outdoorGoal as num).toDouble();
+
+      final homePlanActive = decoded['homePlanActive'];
+      if (homePlanActive is bool) savedHomePlanActive = homePlanActive;
+
+      final bikeProPlanActive = decoded['bikeProPlanActive'];
+      if (bikeProPlanActive is bool) savedBikeProPlanActive = bikeProPlanActive;
 
       final outdoorActivities = decoded['outdoorActivities'];
       if (outdoorActivities != null) {
@@ -973,9 +1014,7 @@ class _ProgressPageState extends State<ProgressPage> {
                   'Um ponto do percurso de atividade ao ar livre está inválido.',
                 );
               }
-              route.add(
-                RoutePoint(latitude: latitude, longitude: longitude),
-              );
+              route.add(RoutePoint(latitude: latitude, longitude: longitude));
             }
           }
           savedOutdoorActivities.add(
@@ -1015,6 +1054,27 @@ class _ProgressPageState extends State<ProgressPage> {
     _outdoorActivities
       ..clear()
       ..addAll(savedOutdoorActivities);
+    _homePlanActive = savedHomePlanActive;
+    _bikeProPlanActive = savedBikeProPlanActive;
+    await _saveLoginProfile();
+  }
+
+  Future<void> _saveLoginProfile() async {
+    final email =
+        widget.accountEmail ?? widget.supabaseClient?.auth.currentUser?.email;
+    final gender = _gender ?? widget.gender;
+    if (email == null || email.isEmpty || gender == null) return;
+    final existing = await web_session.loadSavedLoginSession();
+    final sameAccount = existing != null && existing.email == email;
+    await web_session.saveSavedLoginSession(
+      web_session.SavedLoginSession(
+        email: email,
+        gender: gender,
+        accountId: sameAccount ? existing.accountId : null,
+        ageYears: _ageYears,
+        heightCm: _heightCm,
+      ),
+    );
   }
 
   Future<void> _uploadProgressJson(String serializedData) async {
@@ -1085,6 +1145,8 @@ class _ProgressPageState extends State<ProgressPage> {
       ),
       'runningCapacityKm': _runningCapacityKm,
       'outdoorDailyGoalKm': _outdoorDailyGoalOverrideKm,
+      'homePlanActive': _homePlanActive,
+      'bikeProPlanActive': _bikeProPlanActive,
       'outdoorActivities': _outdoorActivities
           .map(
             (entry) => <String, Object>{
@@ -1194,9 +1256,9 @@ class _ProgressPageState extends State<ProgressPage> {
           initialRunningCapacityKm: _runningCapacityKm,
           initialDailyGoalKm: _outdoorDailyGoalKm,
           weightChangeKg: _weightChange,
-          initialActivities: List<OutdoorActivityEntry>.of(
-            _outdoorActivities,
-          ),
+          initialActivities: List<OutdoorActivityEntry>.of(_outdoorActivities),
+          initialHomePlanActive: _homePlanActive,
+          initialBikeProPlanActive: _bikeProPlanActive,
           onRunningCapacityChanged: (km) {
             setState(() => _runningCapacityKm = km);
             _saveData();
@@ -1207,6 +1269,14 @@ class _ProgressPageState extends State<ProgressPage> {
           },
           onActivityAdded: (entry) {
             setState(() => _outdoorActivities.add(entry));
+            _saveData();
+          },
+          onHomePlanChanged: (active) {
+            setState(() => _homePlanActive = active);
+            _saveData();
+          },
+          onBikeProPlanChanged: (active) {
+            setState(() => _bikeProPlanActive = active);
             _saveData();
           },
         ),
@@ -1234,6 +1304,11 @@ class _ProgressPageState extends State<ProgressPage> {
       _trainings.add(TrainingEntry(date: DateTime.now(), minutes: minutes));
     });
     _saveData();
+  }
+
+  Future<void> _signOut() async {
+    await web_session.clearSavedLoginSession();
+    await widget.supabaseClient?.auth.signOut();
   }
 
   Future<void> _editWaterGoal() async {
@@ -1275,6 +1350,7 @@ class _ProgressPageState extends State<ProgressPage> {
       _gender = profile.gender;
     });
     _saveData();
+    await _saveLoginProfile();
     if (genderChanged) {
       try {
         await widget.onGenderChanged?.call(profile.gender);
@@ -1286,6 +1362,7 @@ class _ProgressPageState extends State<ProgressPage> {
               content: Text('Não foi possível atualizar o gênero: $error'),
             ),
           );
+          await _saveLoginProfile();
         }
       }
     }
@@ -1481,7 +1558,7 @@ class _ProgressPageState extends State<ProgressPage> {
                 IconButton(
                   key: const Key('sign-out'),
                   tooltip: 'Sair da conta',
-                  onPressed: () => widget.supabaseClient!.auth.signOut(),
+                  onPressed: _signOut,
                   icon: const Icon(Icons.logout_rounded),
                 )
               else if (widget.onSignOut != null)
@@ -1619,15 +1696,13 @@ class _ProgressPageState extends State<ProgressPage> {
     if (!mounted) return;
     final message = switch (result) {
       'accepted' => 'App instalado! Abra pelo ícone na tela inicial.',
-      'dismissed' =>
-        'Instalação cancelada. Você pode instalar depois pelo menu do navegador.',
+      'dismissed' => 'Instalação cancelada. Você pode instalar depois pelo menu do navegador.',
       _ =>
         'Para instalar, abra o menu do navegador e escolha "Instalar app" '
             'ou "Adicionar à tela inicial".',
     };
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _downloadAndroidApk() {
@@ -1658,9 +1733,8 @@ class _ProgressPageState extends State<ProgressPage> {
                 Expanded(
                   child: Text(
                     'Baixar o app',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
@@ -1716,9 +1790,8 @@ class _ProgressPageState extends State<ProgressPage> {
                 Expanded(
                   child: Text(
                     'Comece por aqui',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
@@ -1738,7 +1811,8 @@ class _ProgressPageState extends State<ProgressPage> {
               number: '3',
               text:
                   'Use o quadrado "Atividades ao ar livre" para registrar '
-                  'caminhadas e corridas pelo GPS e ver o mapa do percurso.',
+                  'caminhadas, corridas e pedaladas pelo GPS e ver o mapa '
+                  'do percurso.',
             ),
             const SizedBox(height: 14),
             SizedBox(
@@ -2384,18 +2458,26 @@ class _OutdoorActivitiesPage extends StatefulWidget {
     required this.initialDailyGoalKm,
     required this.weightChangeKg,
     required this.initialActivities,
+    required this.initialHomePlanActive,
+    required this.initialBikeProPlanActive,
     required this.onRunningCapacityChanged,
     required this.onDailyGoalChanged,
     required this.onActivityAdded,
+    required this.onHomePlanChanged,
+    required this.onBikeProPlanChanged,
   });
 
   final double? initialRunningCapacityKm;
   final double initialDailyGoalKm;
   final double? weightChangeKg;
   final List<OutdoorActivityEntry> initialActivities;
+  final bool initialHomePlanActive;
+  final bool initialBikeProPlanActive;
   final ValueChanged<double> onRunningCapacityChanged;
   final ValueChanged<double> onDailyGoalChanged;
   final ValueChanged<OutdoorActivityEntry> onActivityAdded;
+  final ValueChanged<bool> onHomePlanChanged;
+  final ValueChanged<bool> onBikeProPlanChanged;
 
   @override
   State<_OutdoorActivitiesPage> createState() => _OutdoorActivitiesPageState();
@@ -2405,6 +2487,8 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
   double? _runningCapacityKm;
   late double _dailyGoalKm;
   late final List<OutdoorActivityEntry> _activities;
+  late bool _homePlanActive;
+  late bool _bikeProPlanActive;
 
   @override
   void initState() {
@@ -2412,6 +2496,8 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
     _runningCapacityKm = widget.initialRunningCapacityKm;
     _dailyGoalKm = widget.initialDailyGoalKm;
     _activities = List<OutdoorActivityEntry>.of(widget.initialActivities);
+    _homePlanActive = widget.initialHomePlanActive;
+    _bikeProPlanActive = widget.initialBikeProPlanActive;
   }
 
   double get _todayKm {
@@ -2481,6 +2567,16 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
     );
   }
 
+  void _toggleHomePlan() {
+    setState(() => _homePlanActive = !_homePlanActive);
+    widget.onHomePlanChanged(_homePlanActive);
+  }
+
+  void _toggleBikeProPlan() {
+    setState(() => _bikeProPlanActive = !_bikeProPlanActive);
+    widget.onBikeProPlanChanged(_bikeProPlanActive);
+  }
+
   @override
   Widget build(BuildContext context) {
     final todayKm = _todayKm;
@@ -2524,6 +2620,10 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
             _buildDailyGoalCard(context, todayKm, progress, goalReached),
             const SizedBox(height: 16),
             _buildActivitiesCard(context, recentActivities),
+            const SizedBox(height: 16),
+            _buildBikeProCard(context),
+            const SizedBox(height: 16),
+            _buildPlansCard(context),
           ],
         ),
       ),
@@ -2606,10 +2706,7 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
               ],
             ),
             const SizedBox(height: 12),
-            Text(
-              weightTitle,
-              style: const TextStyle(color: Color(0xFF718078)),
-            ),
+            Text(weightTitle, style: const TextStyle(color: Color(0xFF718078))),
             const SizedBox(height: 2),
             Text(
               weightValue,
@@ -2710,6 +2807,8 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
     final walkMinutes = _minutesFor(OutdoorActivityType.walk);
     final runKm = _kmFor(OutdoorActivityType.run);
     final runMinutes = _minutesFor(OutdoorActivityType.run);
+    final bikeKm = _kmFor(OutdoorActivityType.bike);
+    final bikeMinutes = _minutesFor(OutdoorActivityType.bike);
 
     return Card(
       child: Padding(
@@ -2727,7 +2826,7 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Caminhada e corrida',
+                    'Caminhada, corrida e bicicleta',
                     style: Theme.of(context).textTheme.titleMedium
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
@@ -2735,25 +2834,27 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
               ],
             ),
             const SizedBox(height: 16),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const Key('log-walk'),
-                    onPressed: () =>
-                        _logActivity(OutdoorActivityType.walk),
-                    icon: const Icon(Icons.directions_walk_rounded),
-                    label: const Text('Caminhada'),
-                  ),
+                OutlinedButton.icon(
+                  key: const Key('log-walk'),
+                  onPressed: () => _logActivity(OutdoorActivityType.walk),
+                  icon: const Icon(Icons.directions_walk_rounded),
+                  label: const Text('Caminhada'),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    key: const Key('log-run'),
-                    onPressed: () => _logActivity(OutdoorActivityType.run),
-                    icon: const Icon(Icons.directions_run_rounded),
-                    label: const Text('Corrida'),
-                  ),
+                FilledButton.icon(
+                  key: const Key('log-run'),
+                  onPressed: () => _logActivity(OutdoorActivityType.run),
+                  icon: const Icon(Icons.directions_run_rounded),
+                  label: const Text('Corrida'),
+                ),
+                FilledButton.tonalIcon(
+                  key: const Key('log-bike'),
+                  onPressed: () => _logActivity(OutdoorActivityType.bike),
+                  icon: const Icon(Icons.directions_bike_rounded),
+                  label: const Text('Bicicleta'),
                 ),
               ],
             ),
@@ -2769,51 +2870,415 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
               key: const Key('outdoor-run-total'),
               style: const TextStyle(color: Color(0xFF52665C)),
             ),
+            const SizedBox(height: 4),
+            Text(
+              'Bicicleta: ${_formatKm(bikeKm)} km • $bikeMinutes min',
+              key: const Key('outdoor-bike-total'),
+              style: const TextStyle(color: Color(0xFF52665C)),
+            ),
             const SizedBox(height: 16),
             Text(
               'Últimas atividades',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
             if (recentActivities.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  'Nenhuma caminhada ou corrida registrada ainda.',
+                  'Nenhuma atividade ao ar livre registrada ainda.',
                   style: TextStyle(color: Color(0xFF718078)),
                 ),
               )
             else
-              ...recentActivities.take(10).map(
-                (entry) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  onTap: entry.route.length >= 2
-                      ? () => _openMap(entry)
-                      : null,
-                  leading: Icon(
-                    entry.type == OutdoorActivityType.walk
-                        ? Icons.directions_walk_rounded
-                        : Icons.directions_run_rounded,
-                    color: const Color(0xFF177A5B),
+              ...recentActivities
+                  .take(10)
+                  .map(
+                    (entry) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      onTap: entry.route.length >= 2
+                          ? () => _openMap(entry)
+                          : null,
+                      leading: Icon(
+                        _outdoorActivityIcon(entry.type),
+                        color: const Color(0xFF177A5B),
+                      ),
+                      title: Text(
+                        '${entry.type.label} • ${_formatKm(entry.km)} km',
+                      ),
+                      subtitle: Text(
+                        '${entry.minutes} min • ${_shortDate(entry.date)}',
+                      ),
+                      trailing: entry.route.length >= 2
+                          ? const Icon(
+                              Icons.map_outlined,
+                              color: Color(0xFF177A5B),
+                            )
+                          : null,
+                    ),
                   ),
-                  title: Text(
-                    '${entry.type.label} • ${_formatKm(entry.km)} km',
-                  ),
-                  subtitle: Text(
-                    '${entry.minutes} min • ${_shortDate(entry.date)}',
-                  ),
-                  trailing: entry.route.length >= 2
-                      ? const Icon(
-                          Icons.map_outlined,
-                          color: Color(0xFF177A5B),
-                        )
-                      : null,
-                ),
-              ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildBikeProCard(BuildContext context) {
+    final bikeRides = _activities
+        .where((entry) => entry.type == OutdoorActivityType.bike)
+        .toList();
+    final totalRides = bikeRides.length;
+    final totalKm = bikeRides.fold<double>(
+      0,
+      (total, entry) => total + entry.km,
+    );
+    final totalMinutes = bikeRides.fold<int>(
+      0,
+      (total, entry) => total + entry.minutes,
+    );
+    final averageSpeed = totalMinutes > 0 ? totalKm / (totalMinutes / 60) : 0.0;
+    final longestKm = bikeRides.fold<double>(
+      0,
+      (best, entry) => entry.km > best ? entry.km : best,
+    );
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const _IconBadge(
+                  icon: Icons.directions_bike_rounded,
+                  color: Color(0xFF177A5B),
+                  background: Color(0xFFE8F4EF),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Bicicleta Pro',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const Text(
+                        'Estatísticas extras de pedalada',
+                        style: TextStyle(
+                          color: Color(0xFF718078),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  key: const Key('bike-pro-badge'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _bikeProPlanActive
+                        ? const Color(0xFFE8F4EF)
+                        : const Color(0xFFF1F3F0),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _bikeProPlanActive
+                            ? Icons.lock_open_rounded
+                            : Icons.lock_outline_rounded,
+                        size: 14,
+                        color: _bikeProPlanActive
+                            ? const Color(0xFF177A5B)
+                            : const Color(0xFF718078),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _bikeProPlanActive ? 'Liberado' : 'Bloqueado',
+                        style: TextStyle(
+                          color: _bikeProPlanActive
+                              ? const Color(0xFF177A5B)
+                              : const Color(0xFF718078),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (!_bikeProPlanActive)
+              const Text(
+                'As estatísticas extras de pedalada estão bloqueadas. '
+                'Ative o Plano 4 nos cards de planos abaixo para simular o '
+                'desbloqueio.',
+                key: Key('bike-pro-locked'),
+                style: TextStyle(color: Color(0xFF52665C), height: 1.35),
+              )
+            else ...[
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  _PlanMetricTile(
+                    label: 'PEDALADAS',
+                    value: '$totalRides',
+                    valueKey: const Key('bike-pro-total-rides'),
+                  ),
+                  _PlanMetricTile(
+                    label: 'DISTÂNCIA TOTAL',
+                    value: '${_formatKm(totalKm)} km',
+                    valueKey: const Key('bike-pro-total-km'),
+                  ),
+                  _PlanMetricTile(
+                    label: 'TEMPO TOTAL',
+                    value: '$totalMinutes min',
+                    valueKey: const Key('bike-pro-total-minutes'),
+                  ),
+                  _PlanMetricTile(
+                    label: 'VELOCIDADE MÉDIA',
+                    value: '${_formatKm(averageSpeed)} km/h',
+                    valueKey: const Key('bike-pro-avg-speed'),
+                  ),
+                  _PlanMetricTile(
+                    label: 'MAIOR PEDALADA',
+                    value: '${_formatKm(longestKm)} km',
+                    valueKey: const Key('bike-pro-longest'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlansCard(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _IconBadge(
+                  icon: Icons.workspace_premium_rounded,
+                  color: Color(0xFFB36C28),
+                  background: Color(0xFFFFF2E4),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Planos',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                      const Text(
+                        'Simulação de teste: ative ou bloqueie para ver o '
+                        'resultado na tela.',
+                        style: TextStyle(
+                          color: Color(0xFF718078),
+                          fontSize: 12,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            _buildPlanCard(
+              context,
+              cardKey: const Key('plan-home-card'),
+              title: 'Plano 3 — Atividades em Casa',
+              price: 'R\$ 1,50',
+              period: 'por 6 meses',
+              description:
+                  'Libera as atividades em casa. O modo Bicicleta básico '
+                  'continua gratuito.',
+              active: _homePlanActive,
+              statusKey: const Key('plan-home-status'),
+              activeLabel: 'Atividades em casa liberadas',
+              lockedLabel: 'Atividades em casa bloqueadas',
+              buttonKey: const Key('simulate-plan-home'),
+              onToggle: _toggleHomePlan,
+            ),
+            const SizedBox(height: 12),
+            _buildPlanCard(
+              context,
+              cardKey: const Key('plan-bike-pro-card'),
+              title: 'Plano 4 — Bicicleta Pro (versão melhorada)',
+              price: 'R\$ 0,20',
+              period: 'por 2 meses',
+              description:
+                  'Libera estatísticas extras de pedalada: número de '
+                  'pedaladas, distância total, tempo total, velocidade média '
+                  'e maior pedalada. O modo Bicicleta básico é gratuito.',
+              active: _bikeProPlanActive,
+              statusKey: const Key('plan-bike-pro-status'),
+              activeLabel: 'Bicicleta Pro liberado',
+              lockedLabel: 'Bicicleta Pro bloqueado',
+              buttonKey: const Key('simulate-plan-bike-pro'),
+              onToggle: _toggleBikeProPlan,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlanCard(
+    BuildContext context, {
+    required Key cardKey,
+    required String title,
+    required String price,
+    required String period,
+    required String description,
+    required bool active,
+    required Key statusKey,
+    required String activeLabel,
+    required String lockedLabel,
+    required Key buttonKey,
+    required VoidCallback onToggle,
+  }) {
+    final accent = active ? const Color(0xFF177A5B) : const Color(0xFF718078);
+    return Container(
+      key: cardKey,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: active ? const Color(0xFFE8F4EF) : const Color(0xFFF7F8F4),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: active ? const Color(0xFFB9DCCB) : const Color(0xFFE8ECE7),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                price,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: const Color(0xFF19352B),
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  period,
+                  style: const TextStyle(color: Color(0xFF718078)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            description,
+            style: const TextStyle(color: Color(0xFF52665C), height: 1.35),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(
+                active ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+                size: 18,
+                color: accent,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  active ? activeLabel : lockedLabel,
+                  key: statusKey,
+                  style: TextStyle(color: accent, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: buttonKey,
+            onPressed: onToggle,
+            icon: Icon(
+              active ? Icons.lock_outline_rounded : Icons.play_arrow_rounded,
+            ),
+            label: Text(active ? 'Simular bloqueio' : 'Simular assinatura'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlanMetricTile extends StatelessWidget {
+  const _PlanMetricTile({
+    required this.label,
+    required this.value,
+    this.valueKey,
+  });
+
+  final String label;
+  final String value;
+  final Key? valueKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minWidth: 120),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F8F4),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE8ECE7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF718078),
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            key: valueKey,
+            style: const TextStyle(
+              color: Color(0xFF19352B),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -3549,9 +4014,7 @@ class _DailyGoalProgress extends StatelessWidget {
                   ? Icons.check_circle_rounded
                   : Icons.radio_button_unchecked_rounded,
               size: 18,
-              color: done
-                  ? const Color(0xFF177A5B)
-                  : const Color(0xFF9AA8A1),
+              color: done ? const Color(0xFF177A5B) : const Color(0xFF9AA8A1),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -3567,9 +4030,7 @@ class _DailyGoalProgress extends StatelessWidget {
               valueText,
               key: valueKey,
               style: TextStyle(
-                color: done
-                    ? const Color(0xFF177A5B)
-                    : const Color(0xFF19352B),
+                color: done ? const Color(0xFF177A5B) : const Color(0xFF19352B),
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -3582,18 +4043,14 @@ class _DailyGoalProgress extends StatelessWidget {
             value: progress,
             minHeight: 8,
             backgroundColor: const Color(0xFFEAF0EC),
-            color: done
-                ? const Color(0xFF177A5B)
-                : const Color(0xFF259B79),
+            color: done ? const Color(0xFF177A5B) : const Color(0xFF259B79),
           ),
         ),
         const SizedBox(height: 5),
         Text(
           hint,
           style: TextStyle(
-            color: done
-                ? const Color(0xFF177A5B)
-                : const Color(0xFF718078),
+            color: done ? const Color(0xFF177A5B) : const Color(0xFF718078),
             fontSize: 12,
           ),
         ),
@@ -4160,47 +4617,47 @@ class _ProfileDialogState extends State<_ProfileDialog> {
           children: [
             TextField(
               key: const Key('profile-age-field'),
-            controller: _ageController,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Idade',
-              suffixText: 'anos',
-            ),
-          ),
-          TextField(
-            key: const Key('profile-height-field'),
-            controller: _heightController,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Altura',
-              suffixText: 'cm',
-            ),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<AccountGender>(
-            key: const Key('profile-gender-field'),
-            initialValue: _gender,
-            decoration: const InputDecoration(labelText: 'Gênero'),
-            items: [
-              for (final gender in AccountGender.values)
-                DropdownMenuItem(value: gender, child: Text(gender.label)),
-            ],
-            onChanged: (value) {
-              setState(() {
-                _gender = value;
-                _errorMessage = null;
-              });
-            },
-          ),
-          if (_errorMessage != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                _errorMessage!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              controller: _ageController,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Idade',
+                suffixText: 'anos',
               ),
             ),
+            TextField(
+              key: const Key('profile-height-field'),
+              controller: _heightController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Altura',
+                suffixText: 'cm',
+              ),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<AccountGender>(
+              key: const Key('profile-gender-field'),
+              initialValue: _gender,
+              decoration: const InputDecoration(labelText: 'Gênero'),
+              items: [
+                for (final gender in AccountGender.values)
+                  DropdownMenuItem(value: gender, child: Text(gender.label)),
+              ],
+              onChanged: (value) {
+                setState(() {
+                  _gender = value;
+                  _errorMessage = null;
+                });
+              },
+            ),
+            if (_errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _errorMessage!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
           ],
         ),
       ),
@@ -4230,11 +4687,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
             }
             Navigator.pop(
               context,
-              ProfileDetails(
-                ageYears: age,
-                heightCm: height,
-                gender: gender,
-              ),
+              ProfileDetails(ageYears: age, heightCm: height, gender: gender),
             );
           },
           child: const Text('Salvar perfil'),
@@ -4423,6 +4876,14 @@ String _formatWeight(double kilograms) =>
 
 String _formatKm(double kilometers) =>
     kilometers.toStringAsFixed(1).replaceAll('.', ',');
+
+IconData _outdoorActivityIcon(OutdoorActivityType type) {
+  return switch (type) {
+    OutdoorActivityType.walk => Icons.directions_walk_rounded,
+    OutdoorActivityType.run => Icons.directions_run_rounded,
+    OutdoorActivityType.bike => Icons.directions_bike_rounded,
+  };
+}
 
 String _formatDuration(Duration duration) {
   final totalSeconds = duration.inSeconds;
