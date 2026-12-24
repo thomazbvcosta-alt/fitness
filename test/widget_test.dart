@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fitness/account_store.dart';
+import 'package:fitness/home_plan.dart';
 import 'package:fitness/main.dart';
 import 'package:fitness/web_session.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -171,7 +172,7 @@ void main() {
   );
 
   testWidgets(
-    'mostra o card do Plano 3 e simula bloqueio e desbloqueio das atividades em casa',
+    'abre a tela da chave do Plano 3, valida a chave e mostra o quadrado de atividades em casa',
     (tester) async {
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
@@ -188,25 +189,180 @@ void main() {
       expect(find.textContaining('Bicicleta Pro'), findsNothing);
       expect(find.text('Plano 4'), findsNothing);
 
-      await tester.tap(find.byKey(const Key('simulate-plan-home')));
+      await tester.tap(find.byKey(const Key('plan-home-action')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ativar Plano 3'), findsOneWidget);
+      expect(find.text('Plano 3 — Atividades em Casa'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('activate-plan-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Digite a chave de ativação.'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('plan-key-field')), 'ERRADA');
+      await tester.tap(find.byKey(const Key('activate-plan-button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chave inválida'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('plan-key-field')),
+        homePlanActivationKey,
+      );
+      await tester.tap(find.byKey(const Key('activate-plan-button')));
       await tester.pumpAndSettle();
       expect(find.text('Atividades em casa liberadas'), findsOneWidget);
+      expect(find.text('Desativar plano (teste)'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('simulate-plan-home')));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home-activities-button')), findsOneWidget);
+      expect(find.byKey(const Key('home-plan-alert-badge')), findsOneWidget);
+      expect(
+        find.text('Clique aqui para fazer atividades em casa'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('outdoor-activities-button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('plan-home-card')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('plan-home-action')));
       await tester.pumpAndSettle();
       expect(find.text('Atividades em casa bloqueadas'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('simulate-plan-home')));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home-activities-button')), findsNothing);
+      expect(
+        find.text('Clique aqui para fazer atividades em casa'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'atividades em casa tem abdominais editáveis, corrida/caminhada e frutas na nutrição',
+    (tester) async {
+      final fakeGeolocator = _FakeGeolocator();
+      final previousGeolocator = GeolocatorPlatform.instance;
+      GeolocatorPlatform.instance = fakeGeolocator;
+      addTearDown(() async {
+        GeolocatorPlatform.instance = previousGeolocator;
+        await fakeGeolocator.dispose();
+      });
+
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('outdoor-activities-button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('plan-home-card')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('plan-home-action')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('simulate-payment-button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('simulate-payment-button')));
       await tester.pumpAndSettle();
       expect(find.text('Atividades em casa liberadas'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home-activities-button')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('home-activities-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Atividades em casa'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const Key('abdominal-time'))).data,
+        '10 min',
+      );
+
+      await tester.tap(find.byKey(const Key('edit-abdominal-time')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('abdominal-minutes-field')),
+        '15',
+      );
+      await tester.tap(find.byKey(const Key('save-abdominal-time')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('abdominal-time'))).data,
+        '15 min',
+      );
+
+      await tester.ensureVisible(find.byKey(const Key('home-log-walk')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('home-log-walk')));
+      await tester.pumpAndSettle();
+      expect(find.text('Caminhada com GPS'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('gps-start')));
+      await tester.pumpAndSettle();
+      for (final lng in [0.0, 0.00225, 0.0045]) {
+        fakeGeolocator.positionController.add(_testPosition(0.0, lng));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('gps-finish')));
+      await tester.pumpAndSettle();
+      expect(find.text('Mapa do percurso'), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('activity-map-distance')))
+            .data,
+        '0,50 km',
+      );
+      await tester.tap(find.byKey(const Key('close-activity-map')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('home-tab-nutrition')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Escolha as frutas para começar o treino ou a dieta'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('selected-fruits-summary')))
+            .data,
+        'Nenhuma fruta escolhida ainda.',
+      );
+      await tester.tap(find.byKey(const Key('fruit-Banana')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('fruit-Morango')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('selected-fruits-summary')))
+            .data,
+        'Banana, Morango',
+      );
 
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
       await tester.pumpWidget(const MyApp());
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('home-activities-button')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('home-activities-button')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('abdominal-time'))).data,
+        '15 min',
+      );
+      await tester.tap(find.byKey(const Key('home-tab-nutrition')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const Key('selected-fruits-summary')))
+            .data,
+        'Banana, Morango',
+      );
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('outdoor-activities-button')));
       await tester.pumpAndSettle();
-      expect(find.text('Atividades em casa liberadas'), findsOneWidget);
+      expect(find.text('Caminhada: 0,5 km • 1 min'), findsOneWidget);
     },
   );
 

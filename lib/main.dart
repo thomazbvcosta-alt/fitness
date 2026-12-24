@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:fitness/account_store.dart';
 import 'package:fitness/gps_tracker.dart';
+import 'package:fitness/home_activities.dart';
+import 'package:fitness/home_plan.dart';
 import 'package:fitness/outdoor_activity.dart';
 import 'package:fitness/outdoor_tracking.dart';
 import 'package:fitness/platform_alert.dart' as platform_alert;
@@ -732,6 +734,8 @@ class _ProgressPageState extends State<ProgressPage> {
   double? _outdoorDailyGoalOverrideKm;
   final List<OutdoorActivityEntry> _outdoorActivities = [];
   bool _homePlanActive = false;
+  int _abdominalTrainingMinutes = 10;
+  final List<String> _homeSelectedFruits = [];
 
   String get _localStorageKey =>
       widget.userId == null ? _storageKey : '${_storageKey}_${widget.userId}';
@@ -818,6 +822,8 @@ class _ProgressPageState extends State<ProgressPage> {
     double? savedOutdoorDailyGoalKm;
     final savedOutdoorActivities = <OutdoorActivityEntry>[];
     var savedHomePlanActive = false;
+    var savedAbdominalMinutes = 10;
+    final savedFruits = <String>[];
 
     if (savedData != null) {
       final decoded = jsonDecode(savedData);
@@ -954,6 +960,24 @@ class _ProgressPageState extends State<ProgressPage> {
       final homePlanActive = decoded['homePlanActive'];
       if (homePlanActive is bool) savedHomePlanActive = homePlanActive;
 
+      final abdominalMinutes = decoded['abdominalTrainingMinutes'];
+      if (abdominalMinutes is int &&
+          abdominalMinutes >= 1 &&
+          abdominalMinutes <= 300) {
+        savedAbdominalMinutes = abdominalMinutes;
+      }
+
+      final fruits = decoded['homeSelectedFruits'];
+      if (fruits is List<dynamic>) {
+        for (final item in fruits) {
+          if (item is String &&
+              homeFruitOptions.contains(item) &&
+              !savedFruits.contains(item)) {
+            savedFruits.add(item);
+          }
+        }
+      }
+
       final outdoorActivities = decoded['outdoorActivities'];
       if (outdoorActivities != null) {
         if (outdoorActivities is! List<dynamic>) {
@@ -1050,6 +1074,10 @@ class _ProgressPageState extends State<ProgressPage> {
       ..clear()
       ..addAll(savedOutdoorActivities);
     _homePlanActive = savedHomePlanActive;
+    _abdominalTrainingMinutes = savedAbdominalMinutes;
+    _homeSelectedFruits
+      ..clear()
+      ..addAll(savedFruits);
     await _saveLoginProfile();
   }
 
@@ -1140,6 +1168,8 @@ class _ProgressPageState extends State<ProgressPage> {
       'runningCapacityKm': _runningCapacityKm,
       'outdoorDailyGoalKm': _outdoorDailyGoalOverrideKm,
       'homePlanActive': _homePlanActive,
+      'abdominalTrainingMinutes': _abdominalTrainingMinutes,
+      'homeSelectedFruits': _homeSelectedFruits,
       'outdoorActivities': _outdoorActivities
           .map(
             (entry) => <String, Object>{
@@ -1265,6 +1295,33 @@ class _ProgressPageState extends State<ProgressPage> {
           },
           onHomePlanChanged: (active) {
             setState(() => _homePlanActive = active);
+            _saveData();
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openHomeActivities() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HomeActivitiesPage(
+          initialAbdominalMinutes: _abdominalTrainingMinutes,
+          initialFruits: List<String>.of(_homeSelectedFruits),
+          onAbdominalMinutesChanged: (minutes) {
+            setState(() => _abdominalTrainingMinutes = minutes);
+            _saveData();
+          },
+          onFruitsChanged: (fruits) {
+            setState(() {
+              _homeSelectedFruits
+                ..clear()
+                ..addAll(fruits);
+            });
+            _saveData();
+          },
+          onActivityAdded: (entry) {
+            setState(() => _outdoorActivities.add(entry));
             _saveData();
           },
         ),
@@ -1560,35 +1617,15 @@ class _ProgressPageState extends State<ProgressPage> {
             ],
           ),
           floatingActionButton: loaded
-              ? SizedBox(
-                  width: 96,
-                  height: 96,
-                  child: FloatingActionButton(
-                    key: const Key('outdoor-activities-button'),
-                    tooltip: 'Atividades ao ar livre',
-                    onPressed: _openOutdoorActivities,
-                    backgroundColor: const Color(0xFF177A5B),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: const Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.hiking_rounded, size: 24),
-                        SizedBox(height: 4),
-                        Text(
-                          'Atividades\nao ar livre',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            height: 1.15,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_homePlanActive) ...[
+                      _buildHomeActivitiesButton(),
+                      const SizedBox(width: 12),
+                    ],
+                    _buildOutdoorActivitiesButton(),
+                  ],
                 )
               : null,
           body: snapshot.connectionState != ConnectionState.done
@@ -1601,6 +1638,151 @@ class _ProgressPageState extends State<ProgressPage> {
               : _buildDashboard(context),
         );
       },
+    );
+  }
+
+  Widget _buildOutdoorActivitiesButton() {
+    return SizedBox(
+      width: 96,
+      height: 96,
+      child: FloatingActionButton(
+        key: const Key('outdoor-activities-button'),
+        heroTag: 'outdoor-activities-fab',
+        tooltip: 'Atividades ao ar livre',
+        onPressed: _openOutdoorActivities,
+        backgroundColor: const Color(0xFF177A5B),
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.hiking_rounded, size: 24),
+            SizedBox(height: 4),
+            Text(
+              'Atividades\nao ar livre',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                height: 1.15,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHomeActivitiesButton() {
+    return SizedBox(
+      width: 96,
+      height: 96,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned.fill(
+            child: FloatingActionButton(
+              key: const Key('home-activities-button'),
+              heroTag: 'home-activities-fab',
+              tooltip: 'Clique aqui para fazer atividades em casa',
+              onPressed: _openHomeActivities,
+              backgroundColor: const Color(0xFF19352B),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.fitness_center_rounded, size: 24),
+                  SizedBox(height: 4),
+                  Text(
+                    'Atividades\nem casa',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            top: 2,
+            right: 2,
+            child: Container(
+              key: const Key('home-plan-alert-badge'),
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD32F2F),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+              child: const Text(
+                '!',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900,
+                  height: 1,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHomeActivitiesBanner(BuildContext context) {
+    return Material(
+      color: const Color(0xFFFDECEA),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        key: const Key('home-activities-banner'),
+        borderRadius: BorderRadius.circular(16),
+        onTap: _openHomeActivities,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFD32F2F),
+                  shape: BoxShape.circle,
+                ),
+                child: const Text(
+                  '!',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    height: 1,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Clique aqui para fazer atividades em casa',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: const Color(0xFF19352B),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Color(0xFFB3261E)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1649,6 +1831,10 @@ class _ProgressPageState extends State<ProgressPage> {
           const SizedBox(height: 12),
           if (!_guideDismissed && !_hasAnyProgress) ...[
             _buildOnboardingCard(context),
+            const SizedBox(height: 16),
+          ],
+          if (_homePlanActive) ...[
+            _buildHomeActivitiesBanner(context),
             const SizedBox(height: 16),
           ],
           _buildDailyGoalsCard(context),
@@ -2549,9 +2735,25 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
     );
   }
 
-  void _toggleHomePlan() {
-    setState(() => _homePlanActive = !_homePlanActive);
-    widget.onHomePlanChanged(_homePlanActive);
+  Future<void> _activateHomePlan() async {
+    final activated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => const HomePlanActivationPage()),
+    );
+    if (activated != true || !mounted) return;
+    setState(() => _homePlanActive = true);
+    widget.onHomePlanChanged(true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Plano 3 ativado! O acesso às atividades em casa já está liberado.',
+        ),
+      ),
+    );
+  }
+
+  void _deactivateHomePlan() {
+    setState(() => _homePlanActive = false);
+    widget.onHomePlanChanged(false);
   }
 
   @override
@@ -2925,8 +3127,8 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const Text(
-                        'Simulação de teste: ative ou bloqueie para ver o '
-                        'resultado na tela.',
+                        'Ative o Plano 3 com a chave de acesso e libere as '
+                        'atividades em casa na tela principal.',
                         style: TextStyle(
                           color: Color(0xFF718078),
                           fontSize: 12,
@@ -2946,14 +3148,20 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
               price: 'R\$ 0,50',
               period: 'por 6 meses',
               description:
-                  'Libera as atividades em casa. Use o botão para simular o '
-                  'bloqueio e o desbloqueio na tela.',
+                  'Libera as atividades em casa, com abdominais, corrida, '
+                  'caminhada e a aba de nutrição. Ao ativar, informe a chave '
+                  'de acesso.',
               active: _homePlanActive,
               statusKey: const Key('plan-home-status'),
               activeLabel: 'Atividades em casa liberadas',
               lockedLabel: 'Atividades em casa bloqueadas',
-              buttonKey: const Key('simulate-plan-home'),
-              onToggle: _toggleHomePlan,
+              buttonKey: const Key('plan-home-action'),
+              buttonLabel: _homePlanActive
+                  ? 'Desativar plano (teste)'
+                  : 'Ativar por R\$ 0,50',
+              onToggle: _homePlanActive
+                  ? _deactivateHomePlan
+                  : _activateHomePlan,
             ),
           ],
         ),
@@ -2973,6 +3181,7 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
     required String activeLabel,
     required String lockedLabel,
     required Key buttonKey,
+    required String buttonLabel,
     required VoidCallback onToggle,
   }) {
     final accent = active ? const Color(0xFF177A5B) : const Color(0xFF718078);
@@ -3043,9 +3252,9 @@ class _OutdoorActivitiesPageState extends State<_OutdoorActivitiesPage> {
             key: buttonKey,
             onPressed: onToggle,
             icon: Icon(
-              active ? Icons.lock_outline_rounded : Icons.play_arrow_rounded,
+              active ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
             ),
-            label: Text(active ? 'Simular bloqueio' : 'Simular assinatura'),
+            label: Text(buttonLabel),
           ),
         ],
       ),

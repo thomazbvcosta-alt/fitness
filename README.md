@@ -14,10 +14,16 @@ distância percorrida, com opções de pausar e retomar; ao finalizar, mostra um
 mapa **OpenStreetMap** com o percurso exato, marcando o início e o fim, e salva
 a rota para consulta posterior na lista de atividades. O GPS precisa de permissão de localização e funciona melhor em
 locais abertos; no site é necessário acessar por HTTPS (o GitHub Pages já
-oferece HTTPS). Na mesma tela há um card de **Planos** em modo de simulação de
-teste: o **Plano 3 (Atividades em Casa)** custa R$ 0,50 por 6 meses e tem um
-botão para simular o bloqueio e o desbloqueio na tela. O modo Bicicleta é
-gratuito e usa o GPS normalmente. O app exige uma
+oferece HTTPS). Na mesma tela há um card de **Planos** com o **Plano 3
+(Atividades em Casa)** por R$ 0,50 a cada 6 meses. Ao clicar em ativar, abre
+uma tela para digitar a chave de ativação (a chave provisória de teste é
+`CASA-050`, definida em `lib/home_plan.dart`) ou simular o pagamento. Depois de
+ativado, aparece na tela principal um novo quadrado com ponto de exclamação
+vermelho e o aviso **Clique aqui para fazer atividades em casa**. A tela
+**Atividades em casa** tem abdominais com tempo de treino editável, corrida e
+caminhada pelo GPS e uma aba **Nutrição** para escolher as frutas usadas para
+começar o treino ou a dieta. As escolhas ficam salvas no progresso. O modo
+Bicicleta é gratuito e usa o GPS normalmente. O app exige uma
 conta: para criar uma, informe e-mail, senha (mínimo de 6 caracteres) e gênero
 (Masculino, Feminino ou Outro). Na web, ao entrar, o e-mail e o perfil
 (gênero, idade e altura) ficam salvos no `localStorage` e, ao abrir a página
